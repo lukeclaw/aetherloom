@@ -87,17 +87,47 @@ class GameState(BaseModel):
 
 
 class StateDelta(BaseModel):
-    """Represents changes returned by the LLM engine to update state."""
+    """Represents changes returned by the LLM engine to update state.
+    Every field is optional — only include what the narrative changes.
+    """
+    # Core stat deltas
     health_change: int = 0
     mana_change: int = 0
     stamina_change: int = 0
     xp_gained: int = 0
+    level_change: int = 0
+    max_health_change: int = 0
+    max_mana_change: int = 0
+    max_stamina_change: int = 0
+
+    # Character mutations
+    character_name: Optional[str] = None
+
+    # Location / encounter
     location_change: Optional[str] = None
     location_description: Optional[str] = None
-    inventory_added: Optional[str] = None
+    active_encounter: Optional[str] = None
+
+    # Inventory (incremental by item)
+    inventory_added: Optional[InventoryItem] = None
     inventory_removed: Optional[str] = None
+
+    # Status effects (incremental)
     status_effect_added: Optional[StatusEffect] = None
     status_effect_removed: Optional[str] = None
-    active_encounter: Optional[str] = None
+
+    # Full-replacement lists (omit to leave unchanged)
+    equipment: Optional[list[Equipment]] = None
+    skills: Optional[list[Skill]] = None
+    status_effects: Optional[list[StatusEffect]] = None
+
+    # Quest
+    current_quest: Optional[Quest] = None
+
+    # Framework config
+    difficulty: Optional[DifficultyLevel] = None
+    playstyle: Optional[Playstyle] = None
+
+    # Narrative
     narrative: str = ""
     actions: list[str] = []

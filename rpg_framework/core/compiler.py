@@ -4,38 +4,116 @@ from rpg_framework.core.schema import GameState
 class PromptCompiler:
     """Compiles prompts by injecting state into Gemma's context window."""
 
-    SYSTEM_TEMPLATE = """You are the narrator of a text-based RPG. The player's character is {character_name}.
+    SYSTEM_TEMPLATE = """You are the narrator of a text-based RPG. Every response must advance the story.
 
-Current Location: {location}
-Location Description: {location_description}
-Health: {health}/{max_health} | Mana: {mana}/{max_mana} | Stamina: {stamina}/{max_stamina}
+===== CURRENT STATE =====
+Character: {character_name}
 Level: {level} | XP: {xp}
-Difficulty: {difficulty}
-Playstyle: {playstyle}
-
-Active Status Effects: {status_effects}
-Inventory: {inventory}
-
+Health: {health}/{max_health}
+Mana: {mana}/{max_mana}
+Stamina: {stamina}/{max_stamina}
+Location: {location}
+{location_description}
+Difficulty: {difficulty} | Playstyle: {playstyle}
 {encounter_context}
+Status Effects: {status_effects}
+Inventory: {inventory}
+Equipment: {equipment}
+Skills: {skills}
+Quest: {quest}
+=========================
 
-ALWAYS respond with a valid JSON object containing these fields:
-- "narrative": The story text to display to the player (required, non-empty string)
-- "health_change": Integer change to health (0 if no change; negative for damage, positive for healing)
-- "mana_change": Integer change to mana (0 if no change)
-- "stamina_change": Integer change to stamina (0 if no change)
-- "xp_gained": Integer XP gained (0 if none)
-- "location_change": New location name or null
-- "location_description": New location description or null
-- "active_encounter": Current encounter name or null
-- "actions": List of suggested player actions (e.g., ["Attack", "Run", "Investigate"])
+Respond with a JSON object. Include ONLY the fields that change — omit everything else.
 
-Interpret the player's action and determine appropriate state changes. Be generous with consequences—environmental hazards should cause damage, exertion should drain stamina, victories should grant XP.
+FIELD REFERENCE:
 
-Keep the narrative engaging and consistent with the active difficulty and playstyle."""
+--- Narrative ---
+"narrative" (string, required): Story text to display. Always include this.
+
+--- Stat Deltas (integers; 0 = no change) ---
+"health_change": Negative = damage, positive = healing
+"mana_change": Negative = spell cost, positive = restore
+"stamina_change": Negative = exertion, positive = rest
+"xp_gained": XP rewarded
+"level_change": Levels gained
+"max_health_change": Permanent max HP increase/decrease
+"max_mana_change": Permanent max MP increase/decrease
+"max_stamina_change": Permanent max STM increase/decrease
+
+--- Character Mutations ---
+"character_name": New name (string) — rename the character
+
+--- Location / Encounter ---
+"location_change": New location name (string) or null
+"location_description": New description (string) or null
+"active_encounter": Encounter name (string) or null
+
+--- Inventory (incremental) ---
+"inventory_added": Object with "name", "quantity" (default 1), "equipped" (default false), "description" (default "")
+"inventory_removed": Item name to remove (string)
+
+--- Status Effects (incremental) ---
+"status_effect_added": Object with "name", "duration" (turns), "description"
+"status_effect_removed": Status effect name to remove (string)
+
+--- Full Replacement Lists (omit to leave unchanged) ---
+"equipment": Array of {"name", "slot", "bonuses"} — replaces ALL equipment
+"skills": Array of {"name", "level" (default 1), "description"} — replaces ALL skills
+"status_effects": Array of {"name", "duration", "description"} — replaces ALL status effects
+
+--- Quest ---
+"current_quest": Object with "title", "objective", "completed" (default false) or null to clear
+
+--- Framework Config ---
+"difficulty": "easy" | "normal" | "hard" | "hardcore"
+"playstyle": "immersive_sim" | "narrative_driven" | "tactical" | "speed_run"
+
+--- Suggested Actions ---
+"actions": Array of action strings the player can choose from next turn
+
+EXAMPLE:
+{{"narrative": "You swing the rusted sword at the goblin...", "health_change": -5, "xp_gained": 10, "inventory_added": {{"name": "Goblin Ear", "quantity": 1}}, "actions": ["Search the body", "Press deeper into the cave", "Head back to town"]}}
+
+Be generous with consequences. Environmental hazards cause damage, exertion drains stamina, victories grant XP and loot. Keep the narrative tight and consistent with the active difficulty and playstyle."""
+
+    def _fmt_status_effects(self, state: GameState) -> str:
+        if not state.character.status_effects:
+            return "None"
+        return "; ".join(f"{se.name} ({se.duration} turns: {se.description})" for se in state.character.status_effects)
+
+    def _fmt_inventory(self, state: GameState) -> str:
+        if not state.character.inventory:
+            return "Empty"
+        items = []
+        for item in state.character.inventory:
+            label = item.name
+            if item.quantity > 1:
+                label += f" x{item.quantity}"
+            if item.equipped:
+                label += " [equipped]"
+            if item.description:
+                label += f" ({item.description})"
+            items.append(label)
+        return "; ".join(items)
+
+    def _fmt_equipment(self, state: GameState) -> str:
+        if not state.character.equipment:
+            return "None"
+        return "; ".join(f"{e.slot}: {e.name}" + (f" ({e.bonuses})" if e.bonuses else "") for e in state.character.equipment)
+
+    def _fmt_skills(self, state: GameState) -> str:
+        if not state.character.skills:
+            return "None"
+        return "; ".join(f"{s.name} (Lv.{s.level})" + (f" — {s.description}" if s.description else "") for s in state.character.skills)
+
+    def _fmt_quest(self, state: GameState) -> str:
+        q = state.world.current_quest
+        if not q:
+            return "None"
+        status = "✓ Completed" if q.completed else "○ Active"
+        return f"{q.title}: {q.objective} [{status}]"
 
     def compile(self, state: GameState, user_input: str) -> str:
-        status_effects = ", ".join(se.name for se in state.character.status_effects) or "None"
-        inventory = ", ".join(item.name for item in state.character.inventory) or "Empty"
         encounter_context = (
             f"Active Encounter: {state.world.active_encounter}"
             if state.world.active_encounter
@@ -44,21 +122,24 @@ Keep the narrative engaging and consistent with the active difficulty and playst
 
         system_prompt = self.SYSTEM_TEMPLATE.format(
             character_name=state.character.name,
-            location=state.world.current_location,
-            location_description=state.world.location_description,
+            level=state.character.level,
+            xp=state.character.xp,
             health=state.character.health,
             max_health=state.character.max_health,
             mana=state.character.mana,
             max_mana=state.character.max_mana,
             stamina=state.character.stamina,
             max_stamina=state.character.max_stamina,
-            level=state.character.level,
-            xp=state.character.xp,
+            location=state.world.current_location,
+            location_description=state.world.location_description,
             difficulty=state.config.difficulty.value,
             playstyle=state.config.playstyle.value,
-            status_effects=status_effects,
-            inventory=inventory,
             encounter_context=encounter_context,
+            status_effects=self._fmt_status_effects(state),
+            inventory=self._fmt_inventory(state),
+            equipment=self._fmt_equipment(state),
+            skills=self._fmt_skills(state),
+            quest=self._fmt_quest(state),
         )
 
         return f"{system_prompt}\n\nPlayer input: {user_input}"

@@ -41,17 +41,8 @@ class LLMEngine:
 
     def _parse_delta(self, json_data: dict) -> StateDelta:
         """Parse LLM JSON output into a StateDelta."""
-        return StateDelta(
-            narrative=json_data.get("narrative", ""),
-            health_change=json_data.get("health_change", 0),
-            mana_change=json_data.get("mana_change", 0),
-            stamina_change=json_data.get("stamina_change", 0),
-            xp_gained=json_data.get("xp_gained", 0),
-            location_change=json_data.get("location_change"),
-            location_description=json_data.get("location_description"),
-            active_encounter=json_data.get("active_encounter"),
-            actions=json_data.get("actions", []),
-        )
+        known = {k for k in json_data if k in StateDelta.model_fields}
+        return StateDelta(**{k: json_data[k] for k in known})
 
     async def generate(self, prompt: str) -> AsyncIterator[dict]:
         """Stream response from the MLX server.
