@@ -137,8 +137,10 @@ class App(TextualApp):
             slot = stripped[len("/load"):].strip()
             try:
                 self.state_manager.load(slot)
-                narrative.clear()
-                narrative.show_init_message()
+                state = self.state_manager.get_state()
+                narrative.replay_history(state)
+                if state.world.last_actions:
+                    self._get_actions().set_actions(state.world.last_actions)
                 narrative.add_system_event(f"[dim]Loaded \"{slot}\"[/dim]")
                 self._update_stats()
             except FileNotFoundError:
@@ -205,6 +207,9 @@ class App(TextualApp):
                             self._update_stats()
                             if delta.actions:
                                 self._get_actions().set_actions(delta.actions)
+                            turn = self.state_manager.state.world.turn_count
+                            self.state_manager.save("autosave")
+                            self.state_manager.save(f"autosave-{turn:04d}")
                     break
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
                     last_error = e

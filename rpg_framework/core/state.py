@@ -114,6 +114,10 @@ class StateManager:
         if delta.playstyle is not None:
             self.state.config.playstyle = delta.playstyle
 
+        # --- Actions ---
+        if delta.actions:
+            self.state.world.last_actions = list(delta.actions)
+
         # --- Narrative history ---
         if delta.narrative:
             self.state.world.narrative_history.append(delta.narrative)

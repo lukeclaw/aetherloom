@@ -59,7 +59,7 @@ class LLMEngine:
             "messages": [{"role": "user", "content": prompt}],
             "temperature": self.temperature,
             "stream": True,
-            "max_tokens": 2048,
+            "max_tokens": 8192,
         }
 
         full_text = ""

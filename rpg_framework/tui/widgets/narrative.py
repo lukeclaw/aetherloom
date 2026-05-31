@@ -48,3 +48,8 @@ class NarrativePane(RichLog):
             self.write("Welcome to AETHERLOOM")
             self.write("[dim]Type anything to begin your adventure...[/dim]")
             self._init_message_shown = True
+
+    def replay_history(self, state: GameState):
+        self.clear()
+        for entry in state.world.narrative_history:
+            self.write(entry)

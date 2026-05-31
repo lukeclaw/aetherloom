@@ -71,6 +71,7 @@ class WorldState(BaseModel):
     turn_count: int = Field(default=0, ge=0)
     narrative_history: list[str] = Field(default_factory=list)
     current_quest: Optional[Quest] = None
+    last_actions: list[str] = []
 
 
 class FrameworkConfig(BaseModel):

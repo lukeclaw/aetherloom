@@ -93,7 +93,14 @@ class TitleScreen(Screen):
 
     def _start_game(self):
         narrative = self.app.query_one("#narrative")
-        narrative.clear()
-        narrative.show_init_message()
+        actions_pane = self.app.query_one("#actions")
+        state = self.app.state_manager.get_state()
+        if state.world.narrative_history:
+            narrative.replay_history(state)
+            if state.world.last_actions:
+                actions_pane.set_actions(state.world.last_actions)
+        else:
+            narrative.clear()
+            narrative.show_init_message()
         self.app._update_stats()
         self.app.pop_screen()
