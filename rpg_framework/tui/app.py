@@ -82,6 +82,16 @@ class App(TextualApp):
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
 
+    def _archive_story(self):
+        import time as _time
+        save_dir = self.state_manager.SAVE_DIR
+        autosave = save_dir / "autosave.json"
+        if autosave.exists():
+            ts = _time.strftime("%Y%m%d-%H%M%S")
+            autosave.rename(save_dir / f"story-{ts}.json")
+        for f in sorted(save_dir.glob("autosave-*.json")):
+            f.unlink()
+
     def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
         """Handle action selection."""
         event.stop()
@@ -151,7 +161,10 @@ class App(TextualApp):
             if saves:
                 narrative.add_system_event("[bold]Saved stories:[/bold]")
                 for slot, mtime in saves:
-                    narrative.add_system_event(f"  {slot}  ({mtime.strftime('%b %d %H:%M')})")
+                    label = slot
+                    if slot == "autosave":
+                        label = "autosave  (current)"
+                    narrative.add_system_event(f"  {label}  ({mtime.strftime('%b %d %H:%M')})")
             else:
                 narrative.add_system_event("[dim]No saved stories yet.[/dim]")
             return
@@ -161,6 +174,7 @@ class App(TextualApp):
             narrative.add_system_event(f"[dim]Deleted \"{slot}\"[/dim]")
             return
         elif stripped == "/new":
+            self._archive_story()
             self.state_manager.reset()
             narrative.clear()
             narrative.show_init_message()
