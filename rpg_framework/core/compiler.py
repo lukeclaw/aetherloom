@@ -57,9 +57,7 @@ FIELD REFERENCE:
 "status_effect_removed": Status effect name to remove (string)
 
 --- Full Replacement Lists (omit to leave unchanged) ---
-"equipment": Array of {"name", "slot", "bonuses"} — replaces ALL equipment
-"skills": Array of {"name", "level" (default 1), "description"} — replaces ALL skills
-"status_effects": Array of {"name", "duration", "description"} — replaces ALL status effects
+"status_effects": Array of {{"name", "duration", "description"}} — replaces ALL status effects
 
 --- Quest ---
 "current_quest": Object with "title", "objective", "completed" (default false) or null to clear
@@ -112,6 +110,42 @@ Be generous with consequences. Environmental hazards cause damage, exertion drai
             return "None"
         status = "✓ Completed" if q.completed else "○ Active"
         return f"{q.title}: {q.objective} [{status}]"
+
+    EQUIPMENT_TEMPLATE = """===== EQUIPMENT MANAGEMENT =====
+
+Current Equipment:
+{equipment}
+
+The player says: "{user_input}"
+
+Respond with a JSON object to update the character's equipment.
+Include "equipment" (array of {{"name", "slot", "bonuses"}}) — replaces ALL equipment.
+You may also include "narrative" to describe the change, and "actions" for suggested next moves.
+Omit everything that does not change."""
+
+    SKILLS_TEMPLATE = """===== SKILLS MANAGEMENT =====
+
+Current Skills:
+{skills}
+
+The player says: "{user_input}"
+
+Respond with a JSON object to update the character's skills.
+Include "skills" (array of {{"name", "level" (default 1), "description"}}) — replaces ALL skills.
+You may also include "narrative" to describe the change, and "actions" for suggested next moves.
+Omit everything that does not change."""
+
+    def compile_equipment(self, state: GameState, user_input: str) -> str:
+        return self.EQUIPMENT_TEMPLATE.format(
+            equipment=self._fmt_equipment(state),
+            user_input=user_input,
+        )
+
+    def compile_skills(self, state: GameState, user_input: str) -> str:
+        return self.SKILLS_TEMPLATE.format(
+            skills=self._fmt_skills(state),
+            user_input=user_input,
+        )
 
     def compile(self, state: GameState, user_input: str) -> str:
         encounter_context = (

@@ -90,7 +90,17 @@ class App(TextualApp):
         narrative.add_system_event(f"> {user_input}")
         prompt.value = ""
 
-        compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
+        stripped = user_input.strip()
+        if stripped.startswith("/equipment"):
+            command = stripped[len("/equipment"):].strip()
+            compiled = self.compiler.compile_equipment(self.state_manager.get_state(), command)
+            narrative.add_system_event("[dim]Managing equipment...[/dim]")
+        elif stripped.startswith("/skills"):
+            command = stripped[len("/skills"):].strip()
+            compiled = self.compiler.compile_skills(self.state_manager.get_state(), command)
+            narrative.add_system_event("[dim]Managing skills...[/dim]")
+        else:
+            compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
 
         thinking_phrase = random.choice(THINKING_PHRASES)
         narrative.add_system_event(f"[dim]{thinking_phrase}[/dim]")
