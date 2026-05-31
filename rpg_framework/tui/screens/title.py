@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from textual.screen import Screen
-from textual.widgets import Static, ListView, ListItem, Label
+from textual.widgets import Static, ListView, ListItem
 from textual.containers import Vertical
 
 
@@ -43,9 +43,11 @@ class TitleScreen(Screen):
 
     ListItem {
         padding: 0 1;
+        color: #3a352a;
     }
 
-    ListItem > Label {
+    ListItem > Static {
+        color: #3a352a;
         padding: 0 1;
     }
 
@@ -66,15 +68,15 @@ class TitleScreen(Screen):
             yield Static("AETHERLOOM", id="title")
             yield Static("A Text Adventure Powered by Local AI", id="subtitle")
         yield ListView(id="save-list")
-        yield Static("↑/↓ navigate  ·  Enter select", id="hint")
+        yield Static("\u2191/\u2193 navigate  \u00b7 Enter select", id="hint")
 
     def on_mount(self):
         list_view = self.query_one("#save-list", ListView)
-        list_view.append(ListItem(Label("✦  New Adventure")))
+        list_view.append(ListItem(Static("\u2726  New Adventure")))
         saves = self.app.state_manager.list_saves()
         for slot, mtime in saves:
             time_str = mtime.strftime("%b %d  %H:%M")
-            list_view.append(ListItem(Label(f"  {slot}  ({time_str})")))
+            list_view.append(ListItem(Static(f"  {slot}  ({time_str})")))
         list_view.focus()
 
     def on_list_view_selected(self, event: ListView.Selected):
