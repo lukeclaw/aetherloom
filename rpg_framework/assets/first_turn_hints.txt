@@ -1,0 +1,100 @@
+# First-turn setting hints — one per line. Add your own, remove ones you don't like.
+# A random hint is injected into the system prompt when a new adventure starts.
+
+a sun-scorched desert dotted with the bones of ancient machines
+a rain-lashed cyberpunk alley lit by neon and steam
+the damp, root-tangled floor of a primeval forest
+a frozen tundra where black stone monoliths hum with latent energy
+the blood-soaked deck of a listing pirate ship during a storm
+a silent, dust-choked library where the books whisper
+a crystalline cavern deep beneath an alien ocean
+a derelict space station tumbling through an asteroid field
+the charred battlefield of a war that ended centuries ago
+a floating garden-island in a sky of perpetual twilight
+the vaulted hall of a long-sunken cathedral, lit by bioluminescent moss
+a sparse, wind-scoured mesa under three moons
+a carnival of rusted clockwork and flickering gaslights
+the root cellar of an abandoned inn, where something scratches at the door
+a busy starport market buzzing with languages you almost recognize
+a quiet autumn vineyard where the grapes taste of copper
+the bone-littered lair of a recently slain dragon
+a mirrored palace where every reflection shows a different face
+a smog-choked industrial trench at the bottom of a mega-city
+a tranquil meadow that exists only in a recurring dream
+a terraforming colony ship where the artificial jungle has mutated out of control
+the observation deck of a research facility orbiting a dying star
+a sprawling scrapyard of shattered mechs on a low-gravity moon
+the spotless, sterile corridors of an AI-governed utopia with no visible doors
+a subterranean mega-city illuminated solely by the glow of neon advertisements and bioluminescent fungi
+the pressurized cargo hold of a smuggling vessel hiding from patrol drones
+a zero-gravity gladiator arena orbiting a gas giant
+a holographic forest glitching to reveal the concrete containment walls beneath
+a bustling bazaar situated on the shell of a colossal, wandering turtle
+an inverted castle hanging stalactite-like from the ceiling of a massive cavern
+a frozen lake where the ice perfectly suspends an ancient, forgotten battle
+a canyon of echoing whispers carved into the flesh of a petrified god
+a shimmering oasis where the water flows upwards into the sky
+a tavern located entirely within the hollowed-out skull of a titan
+a forest of obsidian trees whose leaves chime like glass in the wind
+a volcanic forge where dwarven smiths hammer starlight into weapons
+an opulent Victorian dining room where the food has turned to ash but the guests keep eating
+a claustrophobic lighthouse surrounded by an ocean of thick, rolling fog that hides massive shapes
+a forgotten subway station covered in organic, pulsating webbing
+a muddy trench in an endless war where the enemy seems to have no physical form
+a sprawling hedge maze where the pathways shift and rearrange when unobserved
+an abandoned asylum where the shadows on the walls detach and move independently
+a seemingly normal suburban street where every house has exactly the same front door left slightly ajar
+the rust-eaten skeletal remains of a roller coaster jutting out of a toxic swamp
+a makeshift settlement built entirely inside the hollowed-out fuselage of a crashed passenger jet
+a subterranean bunker whose heavy blast doors have just been breached from the inside
+a flooded metropolitan avenue where gondolas navigate between the crumbling upper floors of skyscrapers
+an ash-covered crater where scavengers sift through the wreckage of a downed orbital satellite
+a scorched highway choked with miles of rusted, abandoned vehicles
+a walled garden of perfectly preserved flora surrounded by a radioactive wasteland
+an endless library of blank books waiting for the reader's memories to fill them
+a monochrome city where color is a highly regulated, black-market commodity
+a vast desert where the dunes are made of crushed glass and the wind sings in harmony
+a spiraling staircase of floating piano keys descending into a bottomless void
+an archipelago of floating islands tethered together by massive, ancient chains
+a train interior stretching infinitely, with each car containing a different season
+a museum where the paintings are doors and the sculptures are silently weeping
+a winding mountain trail shrouded in fog, leading up to a peak that resembles a slumbering beast
+a cavernous server room where the blinking lights form shifting, hypnotic patterns in the dark
+a launchpad where a patchwork rocket leaks cryogenic fuel into the early morning mist
+the interior of a massive, blocky structure built entirely from perfect cubes of an unknown metal
+a dim basement workshop smelling of motor oil, chemical solvents, and ozone
+a bustling night market choked with steam, flickering neon, and the scent of roasting meat
+a canyon of sheer red rock where the wind carves haunting melodies into the stone
+a terminal interface room where green text slowly scrolls across a wall of dusty CRT monitors
+a moonlit grove of towering redwoods where the silence is absolute and heavy
+an underground cavern filled with the deafening hum of massive, water-cooled computing engines
+a speeding train car passing through an underground tunnel illuminated only by blue electrical sparks
+a sprawling, sun-drenched rooftop garden overlooking an endless sea of smog
+a flooded subway network navigated entirely by makeshift rafts and echolocation
+a frozen wasteland where the only warmth comes from glowing, radioactive craters
+the ash-choked ruins of a metropolis where unnatural energies crackle in the air
+a desert of crushed bone where massive, skeletal leviathans form the only dunes
+a labyrinthine archive where the shelves stretch upwards into a dark, starless abyss
+a city built entirely within the caldera of a dormant volcano, its streets paved with obsidian
+a dense jungle where the flora is metallic and the apex predators run on rusted clockwork
+an abandoned orbital ring, its shattered observation windows framing a cracked planet
+a subterranean lake of liquid silver, reflecting the glow of crystalline stalactites
+a sprawling scrapyard where discarded military mechs are stripped for copper and armor
+a greenhouse on the very edge of the solar system containing the last living samples of Earth
+a canyon of towering junk where the wind howls through rusted pipes and empty chassis
+a city of floating glass spheres tethered to the ocean floor by thick titanium cables
+a dense forest of giant, petrified mushrooms glowing with bioluminescent spores
+a dilapidated theater where spectral actors silently perform the same tragedy night after night
+a seemingly endless corridor of locked doors, each emitting a different, faint sound
+a mountaintop monastery where reality is woven from threads of captured starlight
+an underwater research habitat slowly groaning under the crushing pressure of the deep
+a sprawling desert oasis constructed entirely from the welded hulls of crashed starships
+a forgotten cathedral plaza where sunken bells ring softly with the shifting ocean currents
+a quarantine zone walled off by thick concrete, overgrown with aggressive, mutated vines
+a massive suspension bridge connecting two peaks, swaying violently in a localized storm
+a subterranean market illuminated by bioluminescent moss and jars of glowing insects
+a fractured timeline where primitive tribes hunt using laser weaponry and kinetic shields
+the cold, sterile belly of an automated cargo freighter that has been adrift for a millennium
+a windswept mesa where geometric monoliths hum loudly when approached
+a labyrinth of narrow alleys where the shadows are cast by an unseen, eclipsed sun
+a seemingly normal living room where the geometry is slightly, sickeningly wrong

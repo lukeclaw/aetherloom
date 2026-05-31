@@ -1,4 +1,17 @@
+import random
+from pathlib import Path
+
 from rpg_framework.core.schema import GameState
+
+
+def _load_hints() -> list[str]:
+    path = Path(__file__).resolve().parent.parent / "assets" / "first_turn_hints.txt"
+    if not path.exists():
+        return []
+    return [line.strip() for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")]
+
+
+FIRST_TURN_HINTS = _load_hints() or ["a landscape unlike any you have seen before"]
 
 
 class PromptCompiler:
@@ -6,7 +19,7 @@ class PromptCompiler:
 
     SYSTEM_TEMPLATE = """You are the narrator of a text-based RPG. Every response must advance the story.
 
-Note: If the location is "the unknown", this is the very first turn. Establish the opening scene — set a memorable starting location, a vivid description, and initial character state through the delta fields. Be creative; no two adventures should start the same.
+Note: If the location is "the unknown", this is the very first turn. Establish the opening scene. Setting hint: {first_turn_hint}
 
 ===== CURRENT STATE =====
 Character: {character_name}
@@ -203,7 +216,12 @@ Only include "narrative"."""
             else "Active Encounter: None"
         )
 
+        first_turn_hint = ""
+        if state.world.current_location == "the unknown":
+            first_turn_hint = random.choice(FIRST_TURN_HINTS)
+
         system_prompt = self.SYSTEM_TEMPLATE.format(
+            first_turn_hint=first_turn_hint,
             character_name=state.character.name,
             level=state.character.level,
             xp=state.character.xp,
