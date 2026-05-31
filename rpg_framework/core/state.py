@@ -1,11 +1,49 @@
+import json
+from datetime import datetime
+from pathlib import Path
+
 from rpg_framework.core.schema import GameState, StateDelta
 
 
 class StateManager:
     """Source of truth for the game session. Handles state mutations via deltas."""
 
+    SAVE_DIR = Path.home() / ".aetherloom" / "saves"
+
     def __init__(self):
         self.state = GameState()
+
+    def reset(self):
+        self.state = GameState()
+
+    def _ensure_save_dir(self):
+        self.SAVE_DIR.mkdir(parents=True, exist_ok=True)
+
+    def save(self, slot: str) -> Path:
+        self._ensure_save_dir()
+        path = self.SAVE_DIR / f"{slot}.json"
+        path.write_text(self.state.model_dump_json(indent=2))
+        return path
+
+    def load(self, slot: str):
+        path = self.SAVE_DIR / f"{slot}.json"
+        if not path.exists():
+            raise FileNotFoundError(f"Save '{slot}' not found")
+        data = json.loads(path.read_text())
+        self.state = GameState.model_validate(data)
+
+    def list_saves(self) -> list[tuple[str, datetime]]:
+        self._ensure_save_dir()
+        saves = []
+        for path in sorted(self.SAVE_DIR.glob("*.json")):
+            mtime = datetime.fromtimestamp(path.stat().st_mtime)
+            saves.append((path.stem, mtime))
+        return saves
+
+    def delete_save(self, slot: str):
+        path = self.SAVE_DIR / f"{slot}.json"
+        if path.exists():
+            path.unlink()
 
     def apply_delta(self, delta: StateDelta) -> GameState:
         """Apply a StateDelta returned by the LLM engine to the current state."""

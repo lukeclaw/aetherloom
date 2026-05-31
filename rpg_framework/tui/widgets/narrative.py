@@ -36,6 +36,12 @@ class NarrativePane(RichLog):
         """Add a system event to the log."""
         self.write(f"[dim]•[/dim] {text}")
 
+    def clear(self):
+        super().clear()
+        self._init_message_shown = False
+        self._narrative_buffer = ""
+        self._thinking_buffer = ""
+
     def show_init_message(self):
         """Show the initial welcome message."""
         if not self._init_message_shown:

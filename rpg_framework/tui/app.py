@@ -13,6 +13,7 @@ from rpg_framework.tui.widgets.narrative import NarrativePane
 from rpg_framework.tui.widgets.prompt import PromptInput
 from rpg_framework.tui.widgets.stat_pane import StatPane
 from rpg_framework.tui.widgets.actions import ActionsPane
+from rpg_framework.tui.screens.title import TitleScreen
 
 
 THINKING_PHRASES = [
@@ -56,7 +57,7 @@ class App(TextualApp):
     def on_mount(self):
         self.set_timer(1, self._update_stats)
         self._update_stats()
-        self._get_narrative().show_init_message()
+        self.push_screen(TitleScreen())
 
     def _update_stats(self):
         stat_pane = self.query_one("#stats", StatPane)
@@ -101,6 +102,11 @@ class App(TextualApp):
             narrative.add_system_event("  [bold]/difficulty[/bold] [dim]— change game difficulty[/dim]")
             narrative.add_system_event("  [bold]/playstyle[/bold] [dim]— change playstyle[/dim]")
             narrative.add_system_event("  [bold]/name[/bold] [dim]— rename your character[/dim]")
+            narrative.add_system_event("  [bold]/save [slot][/bold] [dim]— save current story[/dim]")
+            narrative.add_system_event("  [bold]/load [slot][/bold] [dim]— load a saved story[/dim]")
+            narrative.add_system_event("  [bold]/stories[/bold] [dim]— list saved stories[/dim]")
+            narrative.add_system_event("  [bold]/delete [slot][/bold] [dim]— delete a save[/dim]")
+            narrative.add_system_event("  [bold]/new[/bold] [dim]— start a new story[/dim]")
             narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
             return
 
@@ -116,6 +122,43 @@ class App(TextualApp):
             command = stripped[len(stripped.split()[0]):].strip()
             compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
             narrative.add_system_event("[dim]Updating configuration...[/dim]")
+        elif stripped.startswith("/save"):
+            slot = stripped[len("/save"):].strip() or "main"
+            self.state_manager.save(slot)
+            narrative.add_system_event(f"[dim]Saved as \"{slot}\"[/dim]")
+            return
+        elif stripped.startswith("/load"):
+            slot = stripped[len("/load"):].strip()
+            try:
+                self.state_manager.load(slot)
+                narrative.clear()
+                narrative.show_init_message()
+                narrative.add_system_event(f"[dim]Loaded \"{slot}\"[/dim]")
+                self._update_stats()
+            except FileNotFoundError:
+                narrative.add_system_event(f"[dim italic]Save \"{slot}\" not found.[/dim italic]")
+            return
+        elif stripped == "/stories":
+            saves = self.state_manager.list_saves()
+            if saves:
+                narrative.add_system_event("[bold]Saved stories:[/bold]")
+                for slot, mtime in saves:
+                    narrative.add_system_event(f"  {slot}  ({mtime.strftime('%b %d %H:%M')})")
+            else:
+                narrative.add_system_event("[dim]No saved stories yet.[/dim]")
+            return
+        elif stripped.startswith("/delete"):
+            slot = stripped[len("/delete"):].strip()
+            self.state_manager.delete_save(slot)
+            narrative.add_system_event(f"[dim]Deleted \"{slot}\"[/dim]")
+            return
+        elif stripped == "/new":
+            self.state_manager.reset()
+            narrative.clear()
+            narrative.show_init_message()
+            self._update_stats()
+            narrative.add_system_event("[dim]Started a new story.[/dim]")
+            return
         elif stripped.startswith("/"):
             command_name = stripped.split()[0]
             narrative.add_system_event(f"[dim italic]Unknown command: {command_name}. Type /help for available commands.[/dim italic]")
