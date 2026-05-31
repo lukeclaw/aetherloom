@@ -94,6 +94,16 @@ class App(TextualApp):
         prompt.value = ""
 
         stripped = user_input.strip()
+        if stripped in ("/", "/help"):
+            narrative.add_system_event("[bold]Available commands:[/bold]")
+            narrative.add_system_event("  [bold]/equipment[/bold] [dim]— manage gear (equip/unequip)[/dim]")
+            narrative.add_system_event("  [bold]/skills[/bold] [dim]— learn or manage skills[/dim]")
+            narrative.add_system_event("  [bold]/difficulty[/bold] [dim]— change game difficulty[/dim]")
+            narrative.add_system_event("  [bold]/playstyle[/bold] [dim]— change playstyle[/dim]")
+            narrative.add_system_event("  [bold]/name[/bold] [dim]— rename your character[/dim]")
+            narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
+            return
+
         if stripped.startswith("/equipment"):
             command = stripped[len("/equipment"):].strip()
             compiled = self.compiler.compile_equipment(self.state_manager.get_state(), command)
@@ -106,6 +116,10 @@ class App(TextualApp):
             command = stripped[len(stripped.split()[0]):].strip()
             compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
             narrative.add_system_event("[dim]Updating configuration...[/dim]")
+        elif stripped.startswith("/"):
+            command_name = stripped.split()[0]
+            narrative.add_system_event(f"[dim italic]Unknown command: {command_name}. Type /help for available commands.[/dim italic]")
+            return
         else:
             compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
 
