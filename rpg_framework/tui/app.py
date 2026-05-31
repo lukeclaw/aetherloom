@@ -1,7 +1,10 @@
 from textual.app import App as TextualApp
 from textual.containers import Container
 from textual.widgets import Static
+import asyncio
 import random
+
+import aiohttp
 
 from rpg_framework.core.compiler import PromptCompiler
 from rpg_framework.core.engine import LLMEngine
@@ -106,22 +109,37 @@ class App(TextualApp):
         else:
             compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
 
-        thinking_phrase = random.choice(THINKING_PHRASES)
-        narrative.add_system_event(f"[dim]{thinking_phrase}[/dim]")
         thinking_buffer = ""
-
-        async for chunk in self.engine.generate(compiled):
-            if "thinking" in chunk:
-                thinking_buffer += chunk["thinking"]
-            elif "delta" in chunk:
-                narrative.flush_thinking()
-                delta = chunk["delta"]
-                if thinking_buffer:
-                    narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
-                if delta.narrative:
-                    narrative.add_narrative(delta.narrative)
-                    narrative.flush_narrative()
-                self.state_manager.apply_delta(delta)
-                self._update_stats()
-                if delta.actions:
-                    self._get_actions().set_actions(delta.actions)
+        last_error = None
+        for attempt in range(3):
+            try:
+                thinking_phrase = random.choice(THINKING_PHRASES)
+                narrative.add_system_event(f"[dim]{thinking_phrase}[/dim]")
+                async for chunk in self.engine.generate(compiled):
+                    if "thinking" in chunk:
+                        thinking_buffer += chunk["thinking"]
+                    elif "delta" in chunk:
+                        narrative.flush_thinking()
+                        delta = chunk["delta"]
+                        if thinking_buffer:
+                            narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
+                        if delta.narrative:
+                            narrative.add_narrative(delta.narrative)
+                            narrative.flush_narrative()
+                        self.state_manager.apply_delta(delta)
+                        self._update_stats()
+                        if delta.actions:
+                            self._get_actions().set_actions(delta.actions)
+                break
+            except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+                last_error = e
+                narrative._thinking_buffer = ""
+                narrative._narrative_buffer = ""
+                if attempt < 2:
+                    delay = 2 * (attempt + 1)
+                    narrative.add_system_event(f"[dim italic]Connection failed — retrying in {delay}s...[/dim italic]")
+                    await asyncio.sleep(delay)
+                else:
+                    narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts.[/bold red]")
+                    if thinking_buffer:
+                        narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
