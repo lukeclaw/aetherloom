@@ -46,8 +46,11 @@ class App(TextualApp):
         self.compiler = PromptCompiler()
         self.engine = LLMEngine()
 
+    STATUS_IDLE = "[dim]\u25cb Waiting for input[/dim]"
+
     def compose(self):
         yield Static("AETHERLOOM", id="title")
+        yield Static(self.STATUS_IDLE, id="status")
         with Container(id="content"):
             yield NarrativePane(id="narrative")
             yield StatPane(id="stats")
@@ -75,6 +78,9 @@ class App(TextualApp):
     def action_quit(self) -> None:
         self.engine.cancel()
         self.exit()
+
+    def _set_status(self, text: str):
+        self.query_one("#status", Static).update(text)
 
     def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
         """Handle action selection."""
@@ -171,7 +177,11 @@ class App(TextualApp):
             for cmd in ("/equipment", "/skills", "/difficulty", "/playstyle", "/name")
         )
 
-        prompt.placeholder = "Thinking..."
+        if is_config:
+            self._set_status("[dim]\u2699 Applying change...[/dim]")
+        else:
+            self._set_status("[dim]\u2726 Weaving the story...[/dim]")
+
         thinking_buffer = ""
         last_error = None
         try:
@@ -202,11 +212,13 @@ class App(TextualApp):
                     narrative._narrative_buffer = ""
                     if attempt < 2:
                         delay = 2 * (attempt + 1)
+                        self._set_status(f"[dim italic]\u27f3 Retrying in {delay}s...[/dim italic]")
                         narrative.add_system_event(f"[dim italic]Connection failed — retrying in {delay}s...[/dim italic]")
                         await asyncio.sleep(delay)
                     else:
+                        self._set_status("[bold red]\u2716 Connection failed[/bold red]")
                         narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts.[/bold red]")
                         if thinking_buffer:
                             narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
         finally:
-            prompt.placeholder = "Type freely or use \u2191\u2193 to choose..."
+            self._set_status(self.STATUS_IDLE)

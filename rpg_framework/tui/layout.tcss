@@ -19,6 +19,13 @@ Screen {
     border: solid $border-color;
 }
 
+#status {
+    height: 1;
+    background: $bg-primary;
+    color: $text-secondary;
+    padding: 0 1;
+}
+
 #content {
     layout: horizontal;
     height: 1fr;
