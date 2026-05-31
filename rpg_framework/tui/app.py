@@ -77,20 +77,19 @@ class App(TextualApp):
 
     def action_quit(self) -> None:
         self.engine.cancel()
+        import time as _time
+        ts = _time.strftime("%Y%m%d-%H%M%S")
+        self.state_manager.save("autosave")
+        self.state_manager.save(f"story-{ts}")
         self.exit()
 
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
 
     def _archive_story(self):
-        import time as _time
-        save_dir = self.state_manager.SAVE_DIR
-        autosave = save_dir / "autosave.json"
-        if autosave.exists():
-            ts = _time.strftime("%Y%m%d-%H%M%S")
-            autosave.rename(save_dir / f"story-{ts}.json")
-        for f in sorted(save_dir.glob("autosave-*.json")):
-            f.unlink()
+        for f in sorted(self.state_manager.SAVE_DIR.glob("autosave-*.json")):
+            if f.stem != "autosave":
+                f.unlink()
 
     def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
         """Handle action selection."""
