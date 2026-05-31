@@ -81,15 +81,30 @@ class MLXOpenAIEngine:
                 finally:
                     self._current_response = None
 
-        delim_pos = full_text.find(cfg.narrative_delimiter)
-        if delim_pos >= 0:
-            narrative_text = full_text[:delim_pos]
-            json_source = full_text[delim_pos + len(cfg.narrative_delimiter):]
-        else:
-            narrative_text = ""
-            json_source = full_text
+        thinking_text = ""
+        narrative_text = ""
+        json_source = full_text
 
-        if narrative_text.strip():
+        thinking_pos = full_text.find(cfg.thinking_delimiter)
+        if thinking_pos >= 0:
+            thinking_text = full_text[:thinking_pos].strip()
+            remainder = full_text[thinking_pos + len(cfg.thinking_delimiter):]
+            json_source = remainder
+            delim_pos = remainder.find(cfg.narrative_delimiter)
+            if delim_pos >= 0:
+                narrative_text = remainder[:delim_pos].strip()
+                json_source = remainder[delim_pos + len(cfg.narrative_delimiter):]
+        else:
+            delim_pos = full_text.find(cfg.narrative_delimiter)
+            if delim_pos >= 0:
+                narrative_text = full_text[:delim_pos].strip()
+                json_source = full_text[delim_pos + len(cfg.narrative_delimiter):]
+
+        if thinking_text:
+            for i in range(0, len(thinking_text), cfg.narrative_chunk_size):
+                yield {"thinking": thinking_text[i:i + cfg.narrative_chunk_size]}
+
+        if narrative_text:
             for i in range(0, len(narrative_text), cfg.narrative_chunk_size):
                 yield {"narrative": narrative_text[i:i + cfg.narrative_chunk_size]}
 

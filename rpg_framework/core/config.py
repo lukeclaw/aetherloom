@@ -15,6 +15,7 @@ class Settings(BaseModel):
     llm_max_tokens: int = 8192
     llm_timeout: int = 180
 
+    thinking_delimiter: str = "---THINKING---"
     narrative_delimiter: str = "---JSON---"
     narrative_chunk_size: int = 100
     debug_log: str = "~/.aetherloom_debug.log"
