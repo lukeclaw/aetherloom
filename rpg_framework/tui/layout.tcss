@@ -1,0 +1,55 @@
+$bg-primary: #f5f0e8;
+$bg-secondary: #e8e0d0;
+$bg-tertiary: #d4cbb8;
+$text-primary: #3a352a;
+$text-secondary: #6b6355;
+$border-color: #b8ad9e;
+
+Screen {
+    layout: vertical;
+    background: $bg-primary;
+    color: $text-primary;
+}
+
+#title {
+    height: auto;
+    content-align: center middle;
+    background: $bg-secondary;
+    padding: 1;
+    border: solid $border-color;
+}
+
+#content {
+    layout: horizontal;
+    height: 1fr;
+}
+
+#narrative {
+    width: 70%;
+    background: $bg-primary;
+    color: $text-primary;
+    border-right: solid $border-color;
+}
+
+#stats {
+    width: 30%;
+    background: $bg-secondary;
+    color: $text-primary;
+    border: solid $border-color;
+}
+
+#prompt {
+    height: auto;
+    background: $bg-tertiary;
+    color: $text-primary;
+    border-top: solid $border-color;
+}
+
+#actions {
+    height: auto;
+    background: $bg-secondary;
+    color: $text-primary;
+    border-top: solid $border-color;
+    border-bottom: solid $border-color;
+    padding: 1;
+}

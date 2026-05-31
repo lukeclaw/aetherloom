@@ -1,0 +1,113 @@
+from textual.app import App as TextualApp
+from textual.containers import Container
+from textual.widgets import Static
+import random
+
+from rpg_framework.core.compiler import PromptCompiler
+from rpg_framework.core.engine import LLMEngine
+from rpg_framework.core.state import StateManager
+from rpg_framework.tui.widgets.narrative import NarrativePane
+from rpg_framework.tui.widgets.prompt import PromptInput
+from rpg_framework.tui.widgets.stat_pane import StatPane
+from rpg_framework.tui.widgets.actions import ActionsPane
+
+
+THINKING_PHRASES = [
+    "The wind is whispering your story...",
+    "Ancient spirits are watching...",
+    "Fate is being woven...",
+    "Nanobots are crafting...",
+    "Synthesizing your trek...",
+    "Quantum processors computing...",
+    "Weaving possibilities...",
+    "Charting your course...",
+    "Reality is shifting...",
+    "The void contemplates...",
+    "Threads of destiny align...",
+    "Silicon dreams crystallizing...",
+    "Echoes ripple through time...",
+    "Consensus emerges from chaos...",
+    "Your tale takes shape...",
+]
+
+
+class App(TextualApp):
+    """Main Textual application for the RPG framework."""
+
+    CSS_PATH = "layout.tcss"
+
+    def __init__(self):
+        super().__init__()
+        self.state_manager = StateManager()
+        self.compiler = PromptCompiler()
+        self.engine = LLMEngine()
+
+    def compose(self):
+        yield Static("AETHERLOOM", id="title")
+        with Container(id="content"):
+            yield NarrativePane(id="narrative")
+            yield StatPane(id="stats")
+        yield ActionsPane(id="actions")
+        yield PromptInput(id="prompt")
+
+    def on_mount(self):
+        self.set_timer(1, self._update_stats)
+        self._update_stats()
+        self._get_narrative().show_init_message()
+
+    def _update_stats(self):
+        stat_pane = self.query_one("#stats", StatPane)
+        stat_pane.update_state(self.state_manager.get_state())
+
+    def _get_narrative(self) -> NarrativePane:
+        return self.query_one("#narrative", NarrativePane)
+
+    def _get_prompt(self) -> PromptInput:
+        return self.query_one("#prompt", PromptInput)
+
+    def _get_actions(self) -> ActionsPane:
+        return self.query_one("#actions", ActionsPane)
+
+    def action_quit(self) -> None:
+        self.engine.cancel()
+        self.exit()
+
+    def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
+        """Handle action selection."""
+        event.stop()
+        self.call_later(self._process_input, event.action)
+
+    async def _process_input(self, user_input: str):
+        """Process player input through the full pipeline."""
+        if not user_input.strip():
+            return
+
+        self._get_actions().set_actions([])
+
+        narrative = self._get_narrative()
+        prompt = self._get_prompt()
+
+        narrative.add_system_event(f"> {user_input}")
+        prompt.value = ""
+
+        compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
+
+        thinking_phrase = random.choice(THINKING_PHRASES)
+        narrative.add_system_event(f"[dim]{thinking_phrase}[/dim]")
+        thinking_buffer = ""
+
+        async for chunk in self.engine.generate(compiled):
+            if "thinking" in chunk:
+                thinking_buffer += chunk["thinking"]
+            elif "delta" in chunk:
+                narrative.flush_thinking()
+                delta = chunk["delta"]
+                if thinking_buffer:
+                    narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
+                if delta.narrative:
+                    narrative.add_narrative(delta.narrative)
+                    narrative.flush_narrative()
+                self.state_manager.apply_delta(delta)
+                self._update_stats()
+                if delta.actions:
+                    self._get_actions().set_actions(delta.actions)

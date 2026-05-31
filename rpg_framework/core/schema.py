@@ -1,0 +1,103 @@
+from enum import Enum
+from typing import Optional
+from pydantic import BaseModel, Field
+
+
+class DifficultyLevel(str, Enum):
+    EASY = "easy"
+    NORMAL = "normal"
+    HARD = "hard"
+    HARDCORE = "hardcore"
+
+
+class Playstyle(str, Enum):
+    IMMERSIVE_SIM = "immersive_sim"
+    NARRATIVE_DRIVEN = "narrative_driven"
+    TACTICAL = "tactical"
+    SPEED_RUN = "speed_run"
+
+
+class StatusEffect(BaseModel):
+    name: str
+    duration: int = Field(description="Number of turns remaining")
+    description: str
+
+
+class InventoryItem(BaseModel):
+    name: str
+    quantity: int = 1
+    equipped: bool = False
+    description: str = ""
+
+
+class Skill(BaseModel):
+    name: str
+    level: int = 1
+    description: str = ""
+
+
+class Equipment(BaseModel):
+    name: str
+    slot: str = Field(description="e.g., 'weapon', 'armor', 'accessory'")
+    bonuses: str = ""
+
+
+class CharacterSheet(BaseModel):
+    name: str = "Wanderer"
+    health: int = Field(default=100, ge=0, le=100)
+    max_health: int = Field(default=100, ge=1)
+    mana: int = Field(default=50, ge=0, le=50)
+    max_mana: int = Field(default=50, ge=1)
+    stamina: int = Field(default=75, ge=0, le=75)
+    max_stamina: int = Field(default=75, ge=1)
+    level: int = Field(default=1, ge=1)
+    xp: int = Field(default=0, ge=0)
+    status_effects: list[StatusEffect] = []
+    inventory: list[InventoryItem] = []
+    equipment: list[Equipment] = []
+    skills: list[Skill] = []
+
+
+class Quest(BaseModel):
+    title: str
+    objective: str
+    completed: bool = False
+
+
+class WorldState(BaseModel):
+    current_location: str = "Crossroads"
+    location_description: str = "A dusty intersection of ancient stone paths."
+    active_encounter: Optional[str] = None
+    turn_count: int = Field(default=0, ge=0)
+    narrative_history: list[str] = Field(default_factory=list)
+    current_quest: Optional[Quest] = None
+
+
+class FrameworkConfig(BaseModel):
+    difficulty: DifficultyLevel = DifficultyLevel.NORMAL
+    playstyle: Playstyle = Playstyle.IMMERSIVE_SIM
+    context_token_usage: int = Field(default=0, ge=0)
+    max_context_tokens: int = Field(default=2048, ge=1)
+
+
+class GameState(BaseModel):
+    character: CharacterSheet = Field(default_factory=CharacterSheet)
+    world: WorldState = Field(default_factory=WorldState)
+    config: FrameworkConfig = Field(default_factory=FrameworkConfig)
+
+
+class StateDelta(BaseModel):
+    """Represents changes returned by the LLM engine to update state."""
+    health_change: int = 0
+    mana_change: int = 0
+    stamina_change: int = 0
+    xp_gained: int = 0
+    location_change: Optional[str] = None
+    location_description: Optional[str] = None
+    inventory_added: Optional[str] = None
+    inventory_removed: Optional[str] = None
+    status_effect_added: Optional[StatusEffect] = None
+    status_effect_removed: Optional[str] = None
+    active_encounter: Optional[str] = None
+    narrative: str = ""
+    actions: list[str] = []
