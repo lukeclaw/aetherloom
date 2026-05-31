@@ -45,6 +45,7 @@ class App(TextualApp):
         self.state_manager = StateManager()
         self.compiler = PromptCompiler()
         self.engine = LLMEngine()
+        self.current_slot = "autosave"
 
     STATUS_IDLE = "[dim]\u25cb Waiting for input[/dim]"
 
@@ -77,19 +78,11 @@ class App(TextualApp):
 
     def action_quit(self) -> None:
         self.engine.cancel()
-        import time as _time
-        ts = _time.strftime("%Y%m%d-%H%M%S")
-        self.state_manager.save("autosave")
-        self.state_manager.save(f"story-{ts}")
+        self.state_manager.save(self.current_slot)
         self.exit()
 
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
-
-    def _archive_story(self):
-        for f in sorted(self.state_manager.SAVE_DIR.glob("autosave-*.json")):
-            if f.stem != "autosave":
-                f.unlink()
 
     def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
         """Handle action selection."""
@@ -101,15 +94,21 @@ class App(TextualApp):
         if not user_input.strip():
             return
 
-        self._get_actions().set_actions([])
-
         narrative = self._get_narrative()
         prompt = self._get_prompt()
-
-        narrative.add_system_event(f"> {user_input}")
+        narrative.write(f"[bold]> {user_input}[/bold]")
         prompt.value = ""
 
         stripped = user_input.strip()
+
+        is_ask = stripped.startswith("/ask")
+        if is_ask:
+            saved_actions = list(self._get_actions().actions) if self._get_actions().actions else []
+            compiled = self.compiler.compile_ask(self.state_manager.get_state(), stripped[len("/ask"):].strip())
+
+        if not is_ask:
+            self._get_actions().set_actions([])
+
         if stripped in ("/", "/help"):
             narrative.add_system_event("[bold]Available commands:[/bold]")
             narrative.add_system_event("  [bold]/equipment[/bold] [dim]— manage gear (equip/unequip)[/dim]")
@@ -122,6 +121,7 @@ class App(TextualApp):
             narrative.add_system_event("  [bold]/stories[/bold] [dim]— list saved stories[/dim]")
             narrative.add_system_event("  [bold]/delete [slot][/bold] [dim]— delete a save[/dim]")
             narrative.add_system_event("  [bold]/new[/bold] [dim]— start a new story[/dim]")
+            narrative.add_system_event("  [bold]/ask [question][/bold] [dim]— ask about your surroundings[/dim]")
             narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
             return
 
@@ -138,19 +138,24 @@ class App(TextualApp):
             compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
             narrative.add_system_event("[dim]Updating configuration...[/dim]")
         elif stripped.startswith("/save"):
-            slot = stripped[len("/save"):].strip() or "main"
-            self.state_manager.save(slot)
-            narrative.add_system_event(f"[dim]Saved as \"{slot}\"[/dim]")
+            slot = stripped[len("/save"):].strip()
+            if slot:
+                self.state_manager.save(slot)
+                narrative.add_system_event(f"[dim]Saved as \"{slot}\"[/dim]")
+            else:
+                self.state_manager.save(self.current_slot)
+                narrative.add_system_event(f"[dim]Saved (\"{self.current_slot}\")[/dim]")
             return
         elif stripped.startswith("/load"):
             slot = stripped[len("/load"):].strip()
             try:
                 self.state_manager.load(slot)
+                self.current_slot = slot
                 state = self.state_manager.get_state()
                 narrative.replay_history(state)
                 if state.world.last_actions:
                     self._get_actions().set_actions(state.world.last_actions)
-                narrative.add_system_event(f"[dim]Loaded \"{slot}\"[/dim]")
+                narrative.add_system_event(f"[dim]Loaded \"{slot}\" — continuing[/dim]")
                 self._update_stats()
             except FileNotFoundError:
                 narrative.add_system_event(f"[dim italic]Save \"{slot}\" not found.[/dim italic]")
@@ -160,10 +165,8 @@ class App(TextualApp):
             if saves:
                 narrative.add_system_event("[bold]Saved stories:[/bold]")
                 for slot, mtime in saves:
-                    label = slot
-                    if slot == "autosave":
-                        label = "autosave  (current)"
-                    narrative.add_system_event(f"  {label}  ({mtime.strftime('%b %d %H:%M')})")
+                    marker = "  \u25b6" if slot == self.current_slot else "   "
+                    narrative.add_system_event(f"{marker} {slot}  ({mtime.strftime('%b %d %H:%M')})")
             else:
                 narrative.add_system_event("[dim]No saved stories yet.[/dim]")
             return
@@ -173,26 +176,28 @@ class App(TextualApp):
             narrative.add_system_event(f"[dim]Deleted \"{slot}\"[/dim]")
             return
         elif stripped == "/new":
-            self._archive_story()
+            self.current_slot = "autosave"
             self.state_manager.reset()
             narrative.clear()
             narrative.show_init_message()
             self._update_stats()
-            narrative.add_system_event("[dim]Started a new story.[/dim]")
+            narrative.add_system_event("[dim]Started a new story — autosave will overwrite on each turn.[/dim]")
             return
-        elif stripped.startswith("/"):
+        elif stripped.startswith("/") and not is_ask:
             command_name = stripped.split()[0]
             narrative.add_system_event(f"[dim italic]Unknown command: {command_name}. Type /help for available commands.[/dim italic]")
             return
-        else:
+        elif not is_ask:
             compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
 
-        is_config = any(
+        no_phrase = is_ask or any(
             stripped.startswith(cmd)
             for cmd in ("/equipment", "/skills", "/difficulty", "/playstyle", "/name")
         )
 
-        if is_config:
+        if is_ask:
+            self._set_status("[dim]\u2753 Answering...[/dim]")
+        elif no_phrase:
             self._set_status("[dim]\u2699 Applying change...[/dim]")
         else:
             self._set_status("[dim]\u2726 Weaving the story...[/dim]")
@@ -201,28 +206,35 @@ class App(TextualApp):
         last_error = None
         try:
             for attempt in range(3):
+                streamed_narrative = False
                 try:
-                    if not is_config:
+                    if not no_phrase:
                         thinking_phrase = random.choice(THINKING_PHRASES)
                         narrative.add_system_event(f"[dim]{thinking_phrase}[/dim]")
                     async for chunk in self.engine.generate(compiled):
                         if "thinking" in chunk:
                             thinking_buffer += chunk["thinking"]
+                        elif "narrative" in chunk:
+                            narrative.add_narrative(chunk["narrative"])
+                            streamed_narrative = True
                         elif "delta" in chunk:
                             narrative.flush_thinking()
+                            narrative.flush_narrative()
                             delta = chunk["delta"]
                             if thinking_buffer:
                                 narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
-                            if delta.narrative:
+                            if not streamed_narrative and delta.narrative:
                                 narrative.add_narrative(delta.narrative)
                                 narrative.flush_narrative()
                             self.state_manager.apply_delta(delta)
                             self._update_stats()
-                            if delta.actions:
+                            if delta.location_change and not is_ask:
+                                narrative.add_location_header(delta.location_change)
+                            if not is_ask:
+                                narrative.add_turn_separator()
+                            if delta.actions and not is_ask:
                                 self._get_actions().set_actions(delta.actions)
-                            turn = self.state_manager.state.world.turn_count
-                            self.state_manager.save("autosave")
-                            self.state_manager.save(f"autosave-{turn:04d}")
+                            self.state_manager.save(self.current_slot)
                     break
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
                     last_error = e
@@ -239,4 +251,6 @@ class App(TextualApp):
                         if thinking_buffer:
                             narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
         finally:
+            if is_ask and saved_actions:
+                self._get_actions().set_actions(saved_actions)
             self._set_status(self.STATUS_IDLE)

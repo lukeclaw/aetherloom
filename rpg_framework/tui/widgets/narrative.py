@@ -32,6 +32,12 @@ class NarrativePane(RichLog):
             self.write(f"[dim italic]{self._thinking_buffer}[/dim italic]")
             self._thinking_buffer = ""
 
+    def add_turn_separator(self):
+        self.write("[dim]│[/dim]")
+
+    def add_location_header(self, location: str):
+        self.write(f"[bold cyan]── {location} ──[/bold cyan]")
+
     def add_system_event(self, text: str):
         """Add a system event to the log."""
         self.write(f"[dim]•[/dim] {text}")

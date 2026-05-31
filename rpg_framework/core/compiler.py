@@ -166,6 +166,36 @@ Omit everything that does not change."""
             user_input=user_input,
         )
 
+    ASK_TEMPLATE = """===== QUESTION =====
+
+{state_context}
+
+The player asks: "{user_input}"
+
+Answer in JSON format:
+{{"narrative": "Your detailed description here."}}
+
+Do NOT change any stats, inventory, location, or other state.
+Do NOT include "actions".
+Only include "narrative"."""
+
+    def compile_ask(self, state: GameState, user_input: str) -> str:
+        encounter_context = (
+            f"Active Encounter: {state.world.active_encounter}"
+            if state.world.active_encounter
+            else "Active Encounter: None"
+        )
+        state_context = (
+            f"Character: {state.character.name}\n"
+            f"Location: {state.world.current_location}\n"
+            f"{state.world.location_description}\n"
+            f"{encounter_context}"
+        )
+        return self.ASK_TEMPLATE.format(
+            state_context=state_context,
+            user_input=user_input,
+        )
+
     def compile(self, state: GameState, user_input: str) -> str:
         encounter_context = (
             f"Active Encounter: {state.world.active_encounter}"

@@ -83,12 +83,13 @@ class TitleScreen(Screen):
         list_view = self.query_one("#save-list", ListView)
         index = list_view.index
         if index == 0:
-            self.app._archive_story()
+            self.app.current_slot = "autosave"
             self.app.state_manager.reset()
             self._start_game()
         else:
             saves = self.app.state_manager.list_saves()
             slot = saves[index - 1][0]
+            self.app.current_slot = slot
             self.app.state_manager.load(slot)
             self._start_game()
 
