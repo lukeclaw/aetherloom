@@ -43,7 +43,7 @@ class App(TextualApp):
 
     def __init__(self):
         super().__init__()
-        self.settings = Settings()
+        self.settings = Settings.load()
         self.state_manager = StateManager()
         self.compiler = PromptCompiler()
         self.engine = MLXOpenAIEngine(self.settings)
@@ -90,6 +90,11 @@ class App(TextualApp):
 
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
+
+    def _reconfigure_engine(self):
+        self.engine.cancel()
+        self.engine = MLXOpenAIEngine(self.settings)
+        self.service = GameService(self.engine, self.settings)
 
     def _start_query_timer(self, message: str):
         self._query_start_time = time.monotonic()

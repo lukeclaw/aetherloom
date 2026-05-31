@@ -4,6 +4,8 @@ from textual.screen import Screen
 from textual.widgets import Static, ListView, ListItem
 from textual.containers import Vertical
 
+from rpg_framework.tui.screens.settings import SettingsScreen
+
 
 HEADER_CLASS = "section-header"
 
@@ -39,7 +41,7 @@ class TitleScreen(Screen):
 
     #save-list {
         width: 40;
-        height: 12;
+        height: 16;
         border: solid #b8ad9e;
         background: #e8e0d0;
     }
@@ -117,6 +119,12 @@ class TitleScreen(Screen):
                 time_str = mtime.strftime("%b %d  %H:%M")
                 list_view.append(ListItem(Static(f"  {slot}  ({time_str})")))
 
+        self._items.append(("header", None))
+        list_view.append(ListItem(Static("── Settings ──"), classes=HEADER_CLASS))
+
+        self._items.append(("settings", None))
+        list_view.append(ListItem(Static("  \u2699 Configure LLM Provider")))
+
         list_view.focus()
 
     def on_list_view_selected(self, event: ListView.Selected):
@@ -140,6 +148,8 @@ class TitleScreen(Screen):
             self.app.current_slot = data
             self.app.state_manager.load(data)
             self._start_game()
+        elif item_type == "settings":
+            self.app.push_screen(SettingsScreen())
 
     def _start_game(self):
         narrative = self.app.query_one("#narrative")
