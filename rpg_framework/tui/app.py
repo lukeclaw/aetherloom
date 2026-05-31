@@ -1,3 +1,5 @@
+import json
+import time
 from textual.app import App as TextualApp
 from textual.containers import Container
 from textual.widgets import Static
@@ -46,6 +48,10 @@ class App(TextualApp):
         self.compiler = PromptCompiler()
         self.engine = LLMEngine()
         self.current_slot = "autosave"
+        self._last_failed_input: str | None = None
+        self._query_start_time: float = 0.0
+        self._timer_handle = None
+        self._current_query_message = ""
 
     STATUS_IDLE = "[dim]\u25cb Waiting for input[/dim]"
 
@@ -84,15 +90,40 @@ class App(TextualApp):
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
 
+    def _start_query_timer(self, message: str):
+        self._query_start_time = time.monotonic()
+        self._current_query_message = message
+        if self._timer_handle is None:
+            self._timer_handle = self.set_interval(0.1, self._tick_query_timer)
+
+    def _tick_query_timer(self):
+        if self._query_start_time > 0:
+            elapsed = time.monotonic() - self._query_start_time
+            self._set_status(f"[dim]\u29d6 {elapsed:.1f}s \u2014 {self._current_query_message}[/dim]")
+
+    def _stop_query_timer(self):
+        self._query_start_time = 0.0
+        if self._timer_handle:
+            self._timer_handle.cancel()
+            self._timer_handle = None
+
     def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
         """Handle action selection."""
         event.stop()
+        if self._last_failed_input is not None and event.action == "\u21bb Retry connection":
+            user_input = self._last_failed_input
+            self._last_failed_input = None
+            self.call_later(self._process_input, user_input)
+            return
         self.call_later(self._process_input, event.action)
 
     async def _process_input(self, user_input: str):
         """Process player input through the full pipeline."""
         if not user_input.strip():
             return
+
+        self._stop_query_timer()
+        self._last_failed_input = None
 
         narrative = self._get_narrative()
         prompt = self._get_prompt()
@@ -102,6 +133,8 @@ class App(TextualApp):
         stripped = user_input.strip()
 
         is_ask = stripped.startswith("/ask")
+        saved_actions = []
+
         if is_ask:
             saved_actions = list(self._get_actions().actions) if self._get_actions().actions else []
             compiled = self.compiler.compile_ask(self.state_manager.get_state(), stripped[len("/ask"):].strip())
@@ -127,24 +160,39 @@ class App(TextualApp):
 
         if stripped.startswith("/equipment"):
             command = stripped[len("/equipment"):].strip()
-            compiled = self.compiler.compile_equipment(self.state_manager.get_state(), command)
+            try:
+                compiled = self.compiler.compile_equipment(self.state_manager.get_state(), command)
+            except KeyError:
+                narrative.add_system_event("[dim italic]Equipment template error. Try again later.[/dim italic]")
+                return
             narrative.add_system_event("[dim]Managing equipment...[/dim]")
         elif stripped.startswith("/skills"):
             command = stripped[len("/skills"):].strip()
-            compiled = self.compiler.compile_skills(self.state_manager.get_state(), command)
+            try:
+                compiled = self.compiler.compile_skills(self.state_manager.get_state(), command)
+            except KeyError:
+                narrative.add_system_event("[dim italic]Skills template error. Try again later.[/dim italic]")
+                return
             narrative.add_system_event("[dim]Managing skills...[/dim]")
         elif stripped.startswith(("/difficulty", "/playstyle", "/name")):
             command = stripped[len(stripped.split()[0]):].strip()
-            compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
+            try:
+                compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
+            except KeyError:
+                narrative.add_system_event("[dim italic]Config template error. Try again later.[/dim italic]")
+                return
             narrative.add_system_event("[dim]Updating configuration...[/dim]")
         elif stripped.startswith("/save"):
             slot = stripped[len("/save"):].strip()
-            if slot:
-                self.state_manager.save(slot)
-                narrative.add_system_event(f"[dim]Saved as \"{slot}\"[/dim]")
-            else:
-                self.state_manager.save(self.current_slot)
-                narrative.add_system_event(f"[dim]Saved (\"{self.current_slot}\")[/dim]")
+            try:
+                if slot:
+                    self.state_manager.save(slot)
+                    narrative.add_system_event(f"[dim]Saved as \"{slot}\"[/dim]")
+                else:
+                    self.state_manager.save(self.current_slot)
+                    narrative.add_system_event(f"[dim]Saved (\"{self.current_slot}\")[/dim]")
+            except (OSError, PermissionError) as e:
+                narrative.add_system_event(f"[bold red]Save failed: {e}[/bold red]")
             return
         elif stripped.startswith("/load"):
             slot = stripped[len("/load"):].strip()
@@ -159,6 +207,8 @@ class App(TextualApp):
                 self._update_stats()
             except FileNotFoundError:
                 narrative.add_system_event(f"[dim italic]Save \"{slot}\" not found.[/dim italic]")
+            except (json.JSONDecodeError, OSError) as e:
+                narrative.add_system_event(f"[bold red]Failed to load \"{slot}\": {e}[/bold red]")
             return
         elif stripped == "/stories":
             saves = self.state_manager.list_saves()
@@ -172,8 +222,11 @@ class App(TextualApp):
             return
         elif stripped.startswith("/delete"):
             slot = stripped[len("/delete"):].strip()
-            self.state_manager.delete_save(slot)
-            narrative.add_system_event(f"[dim]Deleted \"{slot}\"[/dim]")
+            try:
+                self.state_manager.delete_save(slot)
+                narrative.add_system_event(f"[dim]Deleted \"{slot}\"[/dim]")
+            except OSError as e:
+                narrative.add_system_event(f"[bold red]Failed to delete \"{slot}\": {e}[/bold red]")
             return
         elif stripped == "/new":
             self.current_slot = "autosave"
@@ -188,7 +241,11 @@ class App(TextualApp):
             narrative.add_system_event(f"[dim italic]Unknown command: {command_name}. Type /help for available commands.[/dim italic]")
             return
         elif not is_ask:
-            compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
+            try:
+                compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
+            except KeyError:
+                narrative.add_system_event("[dim italic]Prompt template error. Try again later.[/dim italic]")
+                return
 
         no_phrase = is_ask or any(
             stripped.startswith(cmd)
@@ -196,11 +253,13 @@ class App(TextualApp):
         )
 
         if is_ask:
-            self._set_status("[dim]\u2753 Answering...[/dim]")
+            status_msg = "Answering..."
         elif no_phrase:
-            self._set_status("[dim]\u2699 Applying change...[/dim]")
+            status_msg = "Applying change..."
         else:
-            self._set_status("[dim]\u2726 Weaving the story...[/dim]")
+            status_msg = "Weaving the story..."
+
+        self._start_query_timer(status_msg)
 
         thinking_buffer = ""
         last_error = None
@@ -213,14 +272,16 @@ class App(TextualApp):
                     async for chunk in self.engine.generate(compiled):
                         if "thinking" in chunk:
                             thinking_buffer += chunk["thinking"]
+                            narrative.add_thinking(chunk["thinking"])
+                        elif "narrative" in chunk:
+                            narrative.add_narrative(chunk["narrative"])
+                            narrative.flush_narrative()
                         elif "delta" in chunk:
+                            narrative.flush_narrative()
                             narrative.flush_thinking()
                             delta = chunk["delta"]
                             if thinking_buffer:
                                 narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
-                            if delta.narrative:
-                                narrative.add_narrative(delta.narrative)
-                                narrative.flush_narrative()
                             self.state_manager.apply_delta(delta)
                             self._update_stats()
                             if delta.location_change and not is_ask:
@@ -237,15 +298,22 @@ class App(TextualApp):
                     narrative._narrative_buffer = ""
                     if attempt < 2:
                         delay = 2 * (attempt + 1)
-                        self._set_status(f"[dim italic]\u27f3 Retrying in {delay}s...[/dim italic]")
+                        self._current_query_message = f"Retrying in {delay}s..."
                         narrative.add_system_event(f"[dim italic]Connection failed — retrying in {delay}s...[/dim italic]")
                         await asyncio.sleep(delay)
                     else:
-                        self._set_status("[bold red]\u2716 Connection failed[/bold red]")
-                        narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts.[/bold red]")
+                        elapsed = time.monotonic() - self._query_start_time
+                        self._stop_query_timer()
+                        self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
+                        narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts ({elapsed:.1f}s).[/bold red]")
                         if thinking_buffer:
                             narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
+                        self._last_failed_input = stripped
+                        self._get_actions().set_actions(["\u21bb Retry connection"])
         finally:
+            if not last_error:
+                self._stop_query_timer()
             if is_ask and saved_actions:
                 self._get_actions().set_actions(saved_actions)
-            self._set_status(self.STATUS_IDLE)
+            if not last_error:
+                self._set_status(self.STATUS_IDLE)

@@ -76,13 +76,13 @@ rpg_framework/
 - [x] Player input handling (Enter key triggers generation)
 
 ### In Progress
-- [ ] Test with real MLX server (gemma-4-31b-it-4bit on Mac)
-- [ ] Add streaming narrative (token-by-token display instead of wait-for-all)
+- [x] Test with real MLX server (gemma-4-31b-it-4bit on Mac)
+- [x] Add streaming narrative (token-by-token display instead of wait-for-all)
 - [ ] Add difficulty/playstyle configuration UI
 - [ ] Add image pipeline (optional ASCII art pane)
 
 ### Next Steps
-1. **Test with MLX Server**: Run the app and test with your Mac's Gemma 4 instance
-2. **Streaming Narrative**: Show tokens as they arrive instead of waiting for full response
+1. ~~**Test with MLX Server**~~ *(Done — tuning prompts/fine-tuning)*
+2. ~~**Streaming Narrative**~~ *(Done — 3 lines in app.py)*
 3. **Configuration UI**: Add difficulty/playstyle selection screens
 4. **Image Pipeline** (Optional): Add ASCII art generation for visual anchor pane

@@ -1,0 +1,17 @@
+===== QUESTION =====
+
+{state_context}
+
+The player asks: "{user_input}"
+
+Write your response in TWO sections separated by a line containing ONLY "---JSON---":
+
+SECTION 1 (before ---JSON---):
+Your detailed description as plain prose.
+
+SECTION 2 (after ---JSON---):
+A JSON object with ONLY:
+{{"narrative": "The same detailed description here."}}
+
+Do NOT change any stats, inventory, location, or other state.
+Do NOT include "actions".

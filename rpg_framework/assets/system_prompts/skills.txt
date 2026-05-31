@@ -1,0 +1,18 @@
+===== SKILLS MANAGEMENT =====
+
+Current Skills:
+{skills}
+
+The player says: "{user_input}"
+
+Write your response in TWO sections separated by a line containing ONLY "---JSON---":
+
+SECTION 1 (before ---JSON---):
+Narrative description of what happens.
+
+SECTION 2 (after ---JSON---):
+A JSON object with the fields that change.
+Include "skills" (array of {{"name", "level" (default 1), "description"}}) — replaces ALL skills.
+Include "narrative" with the same narrative text.
+Include "actions" for suggested next moves.
+Omit everything that does not change.

@@ -4,6 +4,14 @@ from pathlib import Path
 from rpg_framework.core.schema import GameState
 
 
+_PROMPTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "system_prompts"
+
+
+def _load(name: str) -> str:
+    path = _PROMPTS_DIR / f"{name}.txt"
+    return path.read_text()
+
+
 def _load_hints() -> list[str]:
     path = Path(__file__).resolve().parent.parent / "assets" / "first_turn_hints.txt"
     if not path.exists():
@@ -17,70 +25,13 @@ FIRST_TURN_HINTS = _load_hints() or ["a landscape unlike any you have seen befor
 class PromptCompiler:
     """Compiles prompts by injecting state into Gemma's context window."""
 
-    SYSTEM_TEMPLATE = """You are the narrator of a text-based RPG. Every response must advance the story.
+    def __init__(self):
+        self._templates: dict[str, str] = {}
 
-Note: If the location is "the unknown", this is the very first turn. Establish the opening scene. Setting hint: {first_turn_hint}
-
-===== CURRENT STATE =====
-Character: {character_name}
-Level: {level} | XP: {xp}
-Health: {health}/{max_health}
-Mana: {mana}/{max_mana}
-Stamina: {stamina}/{max_stamina}
-Location: {location}
-{location_description}
-Difficulty: {difficulty} | Playstyle: {playstyle}
-{encounter_context}
-Status Effects: {status_effects}
-Inventory: {inventory}
-Equipment: {equipment}
-Skills: {skills}
-Quest: {quest}
-=========================
-
-Respond with a JSON object. Include ONLY the fields that change — omit everything else.
-
-FIELD REFERENCE:
-
---- Narrative ---
-"narrative" (string, required): Story text to display. Always include this.
-
---- Stat Deltas (integers; 0 = no change) ---
-"health_change": Negative = damage, positive = healing
-"mana_change": Negative = spell cost, positive = restore
-"stamina_change": Negative = exertion, positive = rest
-"xp_gained": XP rewarded
-"level_change": Levels gained
-"max_health_change": Permanent max HP increase/decrease
-"max_mana_change": Permanent max MP increase/decrease
-"max_stamina_change": Permanent max STM increase/decrease
-
---- Location / Encounter ---
-"location_change": New location name (string) or null
-"location_description": New description (string) or null
-"active_encounter": Encounter name (string) or null
-
---- Inventory (incremental) ---
-"inventory_added": Object with "name", "quantity" (default 1), "equipped" (default false), "description" (default "")
-"inventory_removed": Item name to remove (string)
-
---- Status Effects (incremental) ---
-"status_effect_added": Object with "name", "duration" (turns), "description"
-"status_effect_removed": Status effect name to remove (string)
-
---- Full Replacement Lists (omit to leave unchanged) ---
-"status_effects": Array of {{"name", "duration", "description"}} — replaces ALL status effects
-
---- Quest ---
-"current_quest": Object with "title", "objective", "completed" (default false) or null to clear
-
---- Suggested Actions ---
-"actions": Array of action strings the player can choose from next turn
-
-EXAMPLE:
-{{"narrative": "You swing the rusted sword at the goblin...", "health_change": -5, "xp_gained": 10, "inventory_added": {{"name": "Goblin Ear", "quantity": 1}}, "actions": ["Search the body", "Press deeper into the cave", "Head back to town"]}}
-
-Be generous with consequences. Environmental hazards cause damage, exertion drains stamina, victories grant XP and loot. Keep the narrative tight and consistent with the active difficulty and playstyle."""
+    def _template(self, name: str) -> str:
+        if name not in self._templates:
+            self._templates[name] = _load(name)
+        return self._templates[name]
 
     def _fmt_status_effects(self, state: GameState) -> str:
         if not state.character.status_effects:
@@ -119,78 +70,25 @@ Be generous with consequences. Environmental hazards cause damage, exertion drai
         status = "✓ Completed" if q.completed else "○ Active"
         return f"{q.title}: {q.objective} [{status}]"
 
-    EQUIPMENT_TEMPLATE = """===== EQUIPMENT MANAGEMENT =====
-
-Current Equipment:
-{equipment}
-
-The player says: "{user_input}"
-
-Respond with a JSON object to update the character's equipment.
-Include "equipment" (array of {{"name", "slot", "bonuses"}}) — replaces ALL equipment.
-You may also include "narrative" to describe the change, and "actions" for suggested next moves.
-Omit everything that does not change."""
-
-    SKILLS_TEMPLATE = """===== SKILLS MANAGEMENT =====
-
-Current Skills:
-{skills}
-
-The player says: "{user_input}"
-
-Respond with a JSON object to update the character's skills.
-Include "skills" (array of {{"name", "level" (default 1), "description"}}) — replaces ALL skills.
-You may also include "narrative" to describe the change, and "actions" for suggested next moves.
-Omit everything that does not change."""
-
     def compile_equipment(self, state: GameState, user_input: str) -> str:
-        return self.EQUIPMENT_TEMPLATE.format(
+        return self._template("equipment").format(
             equipment=self._fmt_equipment(state),
             user_input=user_input,
         )
 
     def compile_skills(self, state: GameState, user_input: str) -> str:
-        return self.SKILLS_TEMPLATE.format(
+        return self._template("skills").format(
             skills=self._fmt_skills(state),
             user_input=user_input,
         )
 
-    CONFIG_TEMPLATE = """===== CONFIGURATION =====
-
-Character Name: {character_name}
-Difficulty: {difficulty}
-Playstyle: {playstyle}
-
-The player says: "{user_input}"
-
-Respond with a JSON object to update configuration.
-Include any of these fields that change:
-- "character_name": New name (string)
-- "difficulty": "easy" | "normal" | "hard" | "hardcore"
-- "playstyle": "immersive_sim" | "narrative_driven" | "tactical" | "speed_run"
-You may also include "narrative" and "actions".
-Omit everything that does not change."""
-
     def compile_config(self, state: GameState, user_input: str) -> str:
-        return self.CONFIG_TEMPLATE.format(
+        return self._template("config").format(
             character_name=state.character.name,
             difficulty=state.config.difficulty.value,
             playstyle=state.config.playstyle.value,
             user_input=user_input,
         )
-
-    ASK_TEMPLATE = """===== QUESTION =====
-
-{state_context}
-
-The player asks: "{user_input}"
-
-Answer in JSON format:
-{{"narrative": "Your detailed description here."}}
-
-Do NOT change any stats, inventory, location, or other state.
-Do NOT include "actions".
-Only include "narrative"."""
 
     def compile_ask(self, state: GameState, user_input: str) -> str:
         encounter_context = (
@@ -204,10 +102,23 @@ Only include "narrative"."""
             f"{state.world.location_description}\n"
             f"{encounter_context}"
         )
-        return self.ASK_TEMPLATE.format(
+        return self._template("ask").format(
             state_context=state_context,
             user_input=user_input,
         )
+
+    def _fmt_story_so_far(self, state: GameState) -> str:
+        history = state.world.narrative_history
+        if not history:
+            return ""
+        entries = history[-3:]
+        lines = ["===== STORY SO FAR (most recent first) ====="]
+        for entry in reversed(entries):
+            text = entry.strip()[:400]
+            lines.append(text)
+            lines.append("---")
+        lines.append("=========================")
+        return "\n".join(lines)
 
     def compile(self, state: GameState, user_input: str) -> str:
         encounter_context = (
@@ -220,8 +131,10 @@ Only include "narrative"."""
         if state.world.current_location == "the unknown":
             first_turn_hint = random.choice(FIRST_TURN_HINTS)
 
-        system_prompt = self.SYSTEM_TEMPLATE.format(
+        system_prompt = self._template("main").format(
             first_turn_hint=first_turn_hint,
+            turn_count=state.world.turn_count,
+            story_so_far=self._fmt_story_so_far(state),
             character_name=state.character.name,
             level=state.character.level,
             xp=state.character.xp,
@@ -241,6 +154,7 @@ Only include "narrative"."""
             equipment=self._fmt_equipment(state),
             skills=self._fmt_skills(state),
             quest=self._fmt_quest(state),
+            last_actions="; ".join(state.world.last_actions) if state.world.last_actions else "None",
         )
 
         return f"{system_prompt}\n\nPlayer input: {user_input}"

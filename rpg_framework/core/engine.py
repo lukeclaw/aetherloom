@@ -17,7 +17,7 @@ class LLMEngine:
     def __init__(self, base_url: str = "http://10.0.0.18:8080/v1",
                  api_key: str = "mlx",
                  model: str = "mlx-community/gemma-4-31b-it-4bit",
-                 temperature: float = 0.7):
+                 temperature: float = 0.9):
         self.base_url = base_url
         self.api_key = api_key
         self.model = model
@@ -44,6 +44,9 @@ class LLMEngine:
         known = {k for k in json_data if k in StateDelta.model_fields}
         return StateDelta(**{k: json_data[k] for k in known})
 
+    NARRATIVE_DELIMITER = "---JSON---"
+    NARRATIVE_CHUNK_SIZE = 100
+
     async def generate(self, prompt: str) -> AsyncIterator[dict]:
         """Stream response from the MLX server.
         Yields dicts with 'thinking' or 'narrative' keys as tokens arrive.
@@ -65,7 +68,8 @@ class LLMEngine:
         full_text = ""
         thinking_text = ""
         buffer = ""
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=180)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(url, json=payload, headers=headers) as resp:
                 self._current_response = resp
                 try:
@@ -89,13 +93,24 @@ class LLMEngine:
                                     yield {"thinking": reasoning}
                                 if content:
                                     full_text += content
-                                    yield {"narrative": content}
                             except json.JSONDecodeError:
                                 continue
                 finally:
                     self._current_response = None
 
-        json_data = self._extract_json(full_text)
+        delim_pos = full_text.find(self.NARRATIVE_DELIMITER)
+        if delim_pos >= 0:
+            narrative_text = full_text[:delim_pos]
+            json_source = full_text[delim_pos + len(self.NARRATIVE_DELIMITER):]
+        else:
+            narrative_text = ""
+            json_source = full_text
+
+        if narrative_text.strip():
+            for i in range(0, len(narrative_text), self.NARRATIVE_CHUNK_SIZE):
+                yield {"narrative": narrative_text[i:i + self.NARRATIVE_CHUNK_SIZE]}
+
+        json_data = self._extract_json(json_source)
         with open(DEBUG_LOG, "a") as f:
             f.write(f"\n{'='*80}\n[RAW LLM OUTPUT]\n{full_text}\n\n[EXTRACTED JSON]\n{json.dumps(json_data, indent=2)}\n")
         delta = self._parse_delta(json_data)

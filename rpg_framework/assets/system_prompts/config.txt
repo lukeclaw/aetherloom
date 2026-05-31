@@ -1,0 +1,22 @@
+===== CONFIGURATION =====
+
+Character Name: {character_name}
+Difficulty: {difficulty}
+Playstyle: {playstyle}
+
+The player says: "{user_input}"
+
+Write your response in TWO sections separated by a line containing ONLY "---JSON---":
+
+SECTION 1 (before ---JSON---):
+Narrative description of what happens.
+
+SECTION 2 (after ---JSON---):
+A JSON object with the fields that change.
+Include any of these fields:
+- "character_name": New name (string)
+- "difficulty": "easy" | "normal" | "hard" | "hardcore"
+- "playstyle": "immersive_sim" | "narrative_driven" | "tactical" | "speed_run"
+- "narrative": The same narrative text
+- "actions": Suggested next moves
+Omit everything that does not change.
