@@ -5,6 +5,9 @@ from textual.widgets import Static, ListView, ListItem
 from textual.containers import Vertical
 
 
+HEADER_CLASS = "section-header"
+
+
 class TitleScreen(Screen):
     """Title screen with save browser and new-game entry point."""
 
@@ -55,6 +58,20 @@ class TitleScreen(Screen):
         background: #d4cbb8;
     }
 
+    ListItem.section-header {
+        color: #8a8270;
+        padding: 0 1;
+    }
+
+    ListItem.section-header > Static {
+        color: #8a8270;
+        text-style: italic;
+    }
+
+    ListItem.autosave-item > Static {
+        color: #8a8270;
+    }
+
     #hint {
         width: 40;
         margin-top: 1;
@@ -72,25 +89,56 @@ class TitleScreen(Screen):
 
     def on_mount(self):
         list_view = self.query_one("#save-list", ListView)
-        list_view.append(ListItem(Static("\u2726  New Adventure")))
         saves = self.app.state_manager.list_saves()
-        for slot, mtime in saves:
-            time_str = mtime.strftime("%b %d  %H:%M")
-            list_view.append(ListItem(Static(f"  {slot}  ({time_str})")))
+        manual_saves = self.app.state_manager.list_manual_saves()
+        autosave_info = next(((s, t) for s, t in saves if s == "autosave"), None)
+
+        self._items: list[tuple[str, str | None]] = []
+
+        self._items.append(("action", "new"))
+        list_view.append(ListItem(Static("\u2726  New Adventure")))
+
+        if autosave_info:
+            self._items.append(("header", None))
+            header = ListItem(Static("── Resume ──"), classes=HEADER_CLASS)
+            list_view.append(header)
+
+            self._items.append(("autosave", None))
+            time_str = autosave_info[1].strftime("%b %d  %H:%M")
+            list_view.append(ListItem(Static(f"  \u25b6 autosave  ({time_str})"), classes="autosave-item"))
+
+        if manual_saves:
+            self._items.append(("header", None))
+            header = ListItem(Static("── Saved Stories ──"), classes=HEADER_CLASS)
+            list_view.append(header)
+
+            for slot, mtime in manual_saves:
+                self._items.append(("save", slot))
+                time_str = mtime.strftime("%b %d  %H:%M")
+                list_view.append(ListItem(Static(f"  {slot}  ({time_str})")))
+
         list_view.focus()
 
     def on_list_view_selected(self, event: ListView.Selected):
         list_view = self.query_one("#save-list", ListView)
         index = list_view.index
-        if index == 0:
+        if index is None or index >= len(self._items):
+            return
+        item_type, data = self._items[index]
+
+        if item_type == "header":
+            return
+        elif item_type == "action" and data == "new":
             self.app.current_slot = "autosave"
             self.app.state_manager.reset()
             self._start_game()
-        else:
-            saves = self.app.state_manager.list_saves()
-            slot = saves[index - 1][0]
-            self.app.current_slot = slot
-            self.app.state_manager.load(slot)
+        elif item_type == "autosave":
+            self.app.current_slot = "autosave"
+            self.app.state_manager.load("autosave")
+            self._start_game()
+        elif item_type == "save" and data is not None:
+            self.app.current_slot = data
+            self.app.state_manager.load(data)
             self._start_game()
 
     def _start_game(self):

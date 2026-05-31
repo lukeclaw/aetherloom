@@ -40,6 +40,9 @@ class StateManager:
             saves.append((path.stem, mtime))
         return saves
 
+    def list_manual_saves(self) -> list[tuple[str, datetime]]:
+        return [(s, t) for s, t in self.list_saves() if s != "autosave"]
+
     def delete_save(self, slot: str):
         path = self.SAVE_DIR / f"{slot}.json"
         if path.exists():

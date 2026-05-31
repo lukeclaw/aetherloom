@@ -306,6 +306,7 @@ class App(TextualApp):
                         self._stop_query_timer()
                         self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
                         narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts ({elapsed:.1f}s).[/bold red]")
+                        narrative.add_system_event("[dim italic]Autosave not modified — your progress is preserved. Select Retry or type a new command.[/dim italic]")
                         if thinking_buffer:
                             narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
                         self._last_failed_input = stripped
