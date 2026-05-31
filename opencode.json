@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["docs/AGENTS.md", "docs/agents/"],
+  "agent": {
+    "llm-backend": { "description": "Audits LLM provider changes for protocol compliance, error paths, and settings drift.", "mode": "subagent" },
+    "storage": { "description": "Audits state/schema changes for schema compat, forward compat, and save/load safety.", "mode": "subagent" },
+    "ui": { "description": "Audits TUI changes for event wiring, CSS consistency, timer leaks, and screen stack balance.", "mode": "subagent" },
+    "prompts": { "description": "Audits prompt template changes for placeholder drift, delimiter integrity, and output parsing.", "mode": "subagent" }
+  },
+  "command": {
+    "audit": {
+      "description": "Run all feature champion agents against the current git diff to surface cross-subsystem concerns before testing.",
+      "prompt": "Read `git diff HEAD` and then invoke each champion agent (@llm-backend, @storage, @ui, @prompts) to audit the changes for their domain. Collect every concern they raise and present a consolidated list with severity (critical/warning/info)."
+    }
+  }
+}

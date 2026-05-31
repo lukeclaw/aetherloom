@@ -1,104 +1,126 @@
-# Aetherloom — Agent Summary
+# Aetherloom — Architecture Reference
 
-This file is a concise reference for LLM agents working on the Aetherloom codebase. It describes the architecture, conventions, key files, and how data flows through the system.
+This file is loaded as context for all opencode sessions. It describes the
+current architecture, key files, and data flow.
 
-## Architectural Overview
-
-Aetherloom is a Textual TUI application that streams narrative from a local LLM and applies structured state deltas to a Pydantic-backed game model.
-
-The system is decoupled: the UI knows nothing about the LLM; it only reads/writes via the StateManager.
-
-### Data Flow (one turn)
+## Data Flow (one turn)
 
 ```
 User input (Enter or action selected)
-  → App._process_input()
-    → calls self._get_actions().set_actions([])     # clear old suggestions
-    → PromptCompiler.compile(state, input)           # inject state into system prompt
-    → LLMEngine.generate(compiled_prompt)            # stream from MLX server
-      → yields {"thinking": token}                    # reasoning tokens (shown dimmed)
-      → yields {"narrative": token}                   # story tokens (buffered in NarrativePane)
-      → yields {"delta": StateDelta}                  # final parsed delta
-    → StateManager.apply_delta(delta)                 # mutate game state
-    → StatPane.update_state(state)                    # refresh character display
-    → ActionsPane.set_actions(delta.actions)          # show new suggested actions
+  → App._process_input()                     [tui/app.py]
+    → command routing (12-way if/elif)
+    → PromptCompiler.compile(state, input)    [core/compiler.py]
+    → GameService.execute_turn(compiled)      [core/service.py]
+      → MLXOpenAIEngine.generate()            [core/backends/mlx.py]
+        → streams thinking/narrative tokens
+      → retry loop (3 attempts, exponential backoff)
+      → yields events: attempt/thinking/narrative/delta/retry/error
+    → App processes events:
+        "thinking" → NarrativePane.add_thinking()
+        "narrative" → NarrativePane.add_narrative()
+        "delta" → StateManager.apply_delta()  [core/state.py]
+                  → StatPane.update_state()
+                  → ActionsPane.set_actions()
+                  → StateManager.save(slot)
+        "retry" → show countdown, clear buffers
+        "error" → show failure, offer retry action
 ```
 
 ## Module Reference
 
-### `rpg_framework/core/schema.py`
+### `core/config.py`
+**`Settings`** — Pydantic model for all configurable values. Fields: `llm_provider`,
+`llm_base_url`, `llm_api_key`, `llm_model`, `llm_temperature`, `llm_max_tokens`,
+`llm_timeout`, `retry_attempts`, `retry_backoff_base`, `narrative_delimiter`,
+`narrative_chunk_size`, `config_dir`. Methods: `save()`, `load()`.
+Persisted to `~/.aetherloom/config.json`.
+
+### `core/schema.py`
 Pydantic models for the entire game domain:
-- `GameState` — top-level container with `character`, `world`, `config`
-- `CharacterSheet` — health, mana, stamina, XP, inventory, equipment, skills, status effects
-- `WorldState` — location, quest, narrative history, encounter tracking
-- `FrameworkConfig` — difficulty (easy/normal/hard/hardcore), playstyle (immersive_sim/narrative_driven/tactical/speed_run), token budget
-- `StateDelta` — the diff the LLM returns each turn: narrative text, stat changes, inventory mutations, suggested actions
+- **`GameState`** — top-level container with `character`, `world`, `config`
+- **`CharacterSheet`** — health, mana, stamina, XP, inventory, equipment, skills, status effects
+- **`WorldState`** — location, quest, narrative history, encounter tracking
+- **`FrameworkConfig`** — difficulty, playstyle, token budget
+- **`StateDelta`** — the diff the LLM returns each turn. Every field is optional.
 
-### `rpg_framework/core/state.py`
-- `StateManager` — holds the single `GameState` instance. `apply_delta()` mutates state in place, clamping health/mana/stamina to valid ranges. `get_state()` returns current snapshot.
+### `core/state.py`
+**`StateManager`** — holds the single `GameState` instance. `apply_delta()`
+mutates state in place with clamping. `save()`/`load()` serializes to
+`~/.aetherloom/saves/{slot}.json`.
 
-### `rpg_framework/core/compiler.py`
-- `PromptCompiler` — formats a system prompt template with current state values (location, vitals, inventory, encounter). The system prompt instructs the LLM to respond with a specific JSON schema including `narrative`, stat deltas, and `actions`.
+### `core/compiler.py`
+**`PromptCompiler`** — loads system prompt templates from
+`assets/system_prompts/*.txt` and injects current state via `str.format()`.
+Methods: `compile()`, `compile_equipment()`, `compile_skills()`,
+`compile_config()`, `compile_ask()`.
 
-### `rpg_framework/core/engine.py`
-- `LLMEngine` — connects to an OpenAI-compatible streaming endpoint (MLX server). Uses aiohttp for SSE streaming. `generate()` is an async generator that yields tokens (thinking, narrative, and a final delta). Stores `_current_response` reference for cancellable HTTP connections via `cancel()`.
+### `core/backends/`
+**`LLMBackend`** protocol in `__init__.py` — the interface contract. Current
+implementation: **`MLXOpenAIEngine`** in `mlx.py` — OpenAI-compatible SSE
+streaming over aiohttp, `cancel()` support, regex-based JSON extraction.
 
-### `rpg_framework/tui/app.py`
-- `App` (subclass of `textual.app.App`) — the main application. Composes widgets, handles all input routing, orchestrates the turn pipeline. Key methods:
-  - `_process_input()` — the full turn pipeline
-  - `on_actions_pane_action_selected()` — handles Enter on a highlighted suggestion
-  - `action_quit()` — cancels engine and exits immediately
-- **CSS**: `layout.tcss` — earthy sepia/off-white palette, vertical layout with title, content split (70/30), action bar, and prompt.
+### `core/service.py`
+**`GameService`** — wraps `LLMBackend.generate()` with a retry loop. Yields
+extended events (`attempt`, `retry`, `error`) consumed by `App`.
 
-### `rpg_framework/tui/widgets/`
-- **`narrative.py`** — `NarrativePane` (RichLog subclass). Buffers streaming tokens and flushes on delta. Includes `add_system_event()`, `add_thinking()`/`flush_thinking()`, `show_init_message()`.
-- **`stat_pane.py`** — `StatPane` (Widget subclass with custom `render()`). Shows vitals, equipment, skills, status effects, quest, location.
-- **`actions.py`** — `ActionsPane` (Static subclass). Shows LLM-suggested actions with arrow-key navigation. `can_focus = True`. `on_key()` handles up/down (wrap), Enter (posts `ActionSelected` message), escape (clear + refocus prompt). Renders with `[reverse]` highlight on the selected item.
-- **`prompt.py`** — `PromptInput` (Input subclass). Down arrow focuses ActionsPane with auto-highlight. Enter submits free-text to `_process_input`.
+### `tui/app.py`
+**`App`** (TextualApp subclass) — orchestrates everything. Composes 5 widgets,
+routes commands via `_process_input()`, manages query timer, handles retry
+actions, loads config on startup via `Settings.load()`.
 
-### `rpg_framework/main.py`
-Entry point — `App().run()`.
+### `tui/screens/title.py`
+**`TitleScreen`** — save browser with sections: New Adventure, Resume
+(autosave), Saved Stories, Configure LLM Provider.
+
+### `tui/screens/settings.py`
+**`SettingsScreen`** — form for LLM provider config. Fields: provider, base
+URL, API key, model, temperature. Save persists to config.json and
+reconfigures the engine.
+
+### `tui/widgets/`
+- **`narrative.py`** — `NarrativePane` (RichLog). Buffers streaming tokens.
+- **`stat_pane.py`** — `StatPane`. Custom `render()` for character sheet.
+- **`actions.py`** — `ActionsPane`. Arrow-navigable action list with
+  `ActionSelected` message. Also used for retry action on LLM failure.
+- **`prompt.py`** — `PromptInput` (Input). Enter → `_process_input`,
+  Down arrow → `ActionsPane`.
+
+### `layout.tcss`
+Stylesheet — earthy sepia palette with `$bg-*`, `$text-*`, `$border-color` variables.
+
+## Feature Champion Agents
+
+Four domain experts defined in `.opencode/agent/*.md` with full knowledge in
+`docs/agents/*.md`:
+
+| Agent | Domain | Trigger |
+|---|---|---|
+| `@llm-backend` | Providers, streaming, retry, config | Changes to `core/backends/`, `core/service.py`, `core/config.py` |
+| `@storage` | Schemas, state, persistence | Changes to `core/schema.py`, `core/state.py` |
+| `@ui` | Screens, widgets, CSS, routing | Changes to `tui/`, `layout.tcss` |
+| `@prompts` | Templates, compiler, output parsing | Changes to `assets/system_prompts/`, `core/compiler.py` |
+
+Run all at once: `opencode audit` after committing changes.
 
 ## Key Conventions
 
-### Adding new LLM-driven state mutations
-1. Add the field to `StateDelta` in `schema.py`
-2. Add the apply logic in `state.py` (`StateManager.apply_delta()`)
-3. Add the field to the system prompt in `compiler.py` (if the LLM needs to know about it or modify it)
-4. Add display logic in the relevant widget
+### Adding new LLM-driven state
+1. Add field to `StateDelta` in `schema.py`
+2. Add apply logic in `state.py` (`StateManager.apply_delta()`)
+3. Add placeholder + format in `compiler.py` (if LLM reads or writes it)
+4. Add template entry in relevant `assets/system_prompts/*.txt`
+5. Add display in the relevant widget
 
 ### Actions system
-- The LLM returns `actions: list[str]` in the delta
-- `ActionsPane.set_actions()` renders them and auto-focuses on down arrow from prompt
-- When the user presses Enter on a highlighted action, the pane posts `ActionSelected` message
-- The app's `on_actions_pane_action_selected()` handler feeds it to `_process_input()`
+- LLM returns `actions: list[str]` in delta
+- `ActionsPane.set_actions()` renders with arrow nav
+- Enter posts `ActionSelected` → feeds to `_process_input()`
 
 ### Cancellation
-- `LLMEngine.cancel()` closes the active aiohttp response, causing the streaming loop to terminate
-- `App.action_quit()` calls `cancel()` then `self.exit()`, enabling immediate quit even during generation
+- `MLXOpenAIEngine.cancel()` closes the active aiohttp response
+- `App.action_quit()` calls `cancel()` then `self.exit()`
 
-### Testing
-- No test suite is currently configured. Tests are ad-hoc.
-- The `run.sh` script handles virtual environment activation and terminal cleanup after exit.
-
-## Directory Layout
-
-```
-rpg_framework/
-├── core/
-│   ├── engine.py          # LLM streaming (aiohttp → MLX)
-│   ├── compiler.py        # System prompt + state injection
-│   ├── schema.py          # Pydantic models (GameState, StateDelta, etc.)
-│   └── state.py           # StateManager (apply deltas, get state)
-├── tui/
-│   ├── app.py             # Textual App (orchestrator)
-│   ├── layout.tcss        # TUI stylesheet
-│   └── widgets/
-│       ├── actions.py     # Suggested action list with arrow nav
-│       ├── narrative.py   # Story log (RichLog)
-│       ├── prompt.py      # Input field
-│       └── stat_pane.py   # Character sheet display
-├── assets/
-│   └── system_prompts/    # (reserved for prompt files)
-└── main.py                # Entry point
-```
+### Error recovery
+- 3 retry attempts with exponential backoff (2s, 4s)
+- On final failure: `_last_failed_input` set, "↻ Retry connection" action shown
+- Autosave only written on successful delta — no corruption on failure
