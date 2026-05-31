@@ -8,6 +8,7 @@ import random
 from rpg_framework.core.compiler import PromptCompiler
 from rpg_framework.core.config import Settings
 from rpg_framework.core.backends.mlx import MLXOpenAIEngine
+from rpg_framework.core.schema import Turn
 from rpg_framework.core.service import GameService
 from rpg_framework.core.state import StateManager
 from rpg_framework.tui.widgets.narrative import NarrativePane
@@ -269,6 +270,8 @@ class App(TextualApp):
 
         thinking_buffer = ""
         error_occurred = False
+        current_turn = Turn(user_input=stripped)
+        self.state_manager.get_state().world.turns.append(current_turn)
         async for event in self.service.execute_turn(compiled):
             if "attempt" in event:
                 if not no_phrase:
@@ -283,6 +286,8 @@ class App(TextualApp):
                 narrative.flush_narrative()
                 narrative.flush_thinking()
                 delta = event["delta"]
+                current_turn.narrative = delta.narrative
+                current_turn.thinking = thinking_buffer
                 if thinking_buffer:
                     narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
                 self.state_manager.apply_delta(delta)
@@ -301,6 +306,7 @@ class App(TextualApp):
                 narrative.add_system_event(f"[dim italic]Connection failed — retrying in {event['retry']['delay']}s...[/dim italic]")
             elif "error" in event:
                 error_occurred = True
+                current_turn.thinking = thinking_buffer
                 elapsed = time.monotonic() - self._query_start_time
                 self._stop_query_timer()
                 self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")

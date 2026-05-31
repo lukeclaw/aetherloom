@@ -155,7 +155,7 @@ class TitleScreen(Screen):
         narrative = self.app.query_one("#narrative")
         actions_pane = self.app.query_one("#actions")
         state = self.app.state_manager.get_state()
-        if state.world.narrative_history:
+        if state.world.turns or state.world.narrative_history:
             narrative.replay_history(state)
             if state.world.last_actions:
                 actions_pane.set_actions(state.world.last_actions)

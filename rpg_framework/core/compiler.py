@@ -108,14 +108,26 @@ class PromptCompiler:
         )
 
     def _fmt_story_so_far(self, state: GameState) -> str:
-        history = state.world.narrative_history
-        if not history:
-            return ""
-        entries = history[-3:]
+        turns = state.world.turns
+        if not turns:
+            history = state.world.narrative_history
+            if not history:
+                return ""
+            entries = history[-3:]
+            lines = ["===== STORY SO FAR (most recent first) ====="]
+            for entry in reversed(entries):
+                text = entry.strip()[:400]
+                lines.append(text)
+                lines.append("---")
+            lines.append("=========================")
+            return "\n".join(lines)
+        recent = turns[-3:]
         lines = ["===== STORY SO FAR (most recent first) ====="]
-        for entry in reversed(entries):
-            text = entry.strip()[:400]
-            lines.append(text)
+        for turn in reversed(recent):
+            if turn.user_input:
+                lines.append(f"Player: {turn.user_input.strip()[:200]}")
+            if turn.narrative:
+                lines.append(f"  {turn.narrative.strip()[:400]}")
             lines.append("---")
         lines.append("=========================")
         return "\n".join(lines)

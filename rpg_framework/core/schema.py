@@ -58,6 +58,12 @@ class CharacterSheet(BaseModel):
     skills: list[Skill] = []
 
 
+class Turn(BaseModel):
+    user_input: str = ""
+    narrative: str = ""
+    thinking: str = ""
+
+
 class Quest(BaseModel):
     title: str
     objective: str
@@ -72,6 +78,7 @@ class WorldState(BaseModel):
     narrative_history: list[str] = Field(default_factory=list)
     current_quest: Optional[Quest] = None
     last_actions: list[str] = []
+    turns: list[Turn] = Field(default_factory=list)
 
 
 class FrameworkConfig(BaseModel):

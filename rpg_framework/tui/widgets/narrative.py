@@ -57,5 +57,15 @@ class NarrativePane(RichLog):
 
     def replay_history(self, state: GameState):
         self.clear()
-        for entry in state.world.narrative_history:
-            self.write(entry)
+        turns = state.world.turns or []
+        if not turns:
+            for entry in state.world.narrative_history:
+                self.write(entry)
+            return
+        for turn in turns:
+            if turn.user_input:
+                self.write(f"[bold]> {turn.user_input}[/bold]")
+            if turn.thinking:
+                self.write(f"[dim italic]{turn.thinking}[/dim italic]")
+            if turn.narrative:
+                self.write(turn.narrative)

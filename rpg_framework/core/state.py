@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from rpg_framework.core.schema import GameState, StateDelta
+from rpg_framework.core.schema import GameState, StateDelta, Turn
 
 
 class StateManager:
@@ -31,6 +31,10 @@ class StateManager:
             raise FileNotFoundError(f"Save '{slot}' not found")
         data = json.loads(path.read_text())
         self.state = GameState.model_validate(data)
+        if not self.state.world.turns and self.state.world.narrative_history:
+            self.state.world.turns = [
+                Turn(narrative=entry) for entry in self.state.world.narrative_history
+            ]
 
     def list_saves(self) -> list[tuple[str, datetime]]:
         self._ensure_save_dir()
