@@ -206,7 +206,6 @@ class App(TextualApp):
         last_error = None
         try:
             for attempt in range(3):
-                streamed_narrative = False
                 try:
                     if not no_phrase:
                         thinking_phrase = random.choice(THINKING_PHRASES)
@@ -214,16 +213,12 @@ class App(TextualApp):
                     async for chunk in self.engine.generate(compiled):
                         if "thinking" in chunk:
                             thinking_buffer += chunk["thinking"]
-                        elif "narrative" in chunk:
-                            narrative.add_narrative(chunk["narrative"])
-                            streamed_narrative = True
                         elif "delta" in chunk:
                             narrative.flush_thinking()
-                            narrative.flush_narrative()
                             delta = chunk["delta"]
                             if thinking_buffer:
                                 narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
-                            if not streamed_narrative and delta.narrative:
+                            if delta.narrative:
                                 narrative.add_narrative(delta.narrative)
                                 narrative.flush_narrative()
                             self.state_manager.apply_delta(delta)
