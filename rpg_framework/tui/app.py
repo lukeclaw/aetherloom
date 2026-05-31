@@ -3,13 +3,12 @@ import time
 from textual.app import App as TextualApp
 from textual.containers import Container
 from textual.widgets import Static
-import asyncio
 import random
 
-import aiohttp
-
 from rpg_framework.core.compiler import PromptCompiler
-from rpg_framework.core.engine import LLMEngine
+from rpg_framework.core.config import Settings
+from rpg_framework.core.backends.mlx import MLXOpenAIEngine
+from rpg_framework.core.service import GameService
 from rpg_framework.core.state import StateManager
 from rpg_framework.tui.widgets.narrative import NarrativePane
 from rpg_framework.tui.widgets.prompt import PromptInput
@@ -44,10 +43,12 @@ class App(TextualApp):
 
     def __init__(self):
         super().__init__()
+        self.settings = Settings()
         self.state_manager = StateManager()
         self.compiler = PromptCompiler()
-        self.engine = LLMEngine()
-        self.current_slot = "autosave"
+        self.engine = MLXOpenAIEngine(self.settings)
+        self.service = GameService(self.engine, self.settings)
+        self.current_slot = self.settings.autosave_slot
         self._last_failed_input: str | None = None
         self._query_start_time: float = 0.0
         self._timer_handle = None
@@ -262,59 +263,51 @@ class App(TextualApp):
         self._start_query_timer(status_msg)
 
         thinking_buffer = ""
-        last_error = None
-        try:
-            for attempt in range(3):
-                try:
-                    if not no_phrase:
-                        thinking_phrase = random.choice(THINKING_PHRASES)
-                        narrative.add_system_event(f"[dim]{thinking_phrase}[/dim]")
-                    async for chunk in self.engine.generate(compiled):
-                        if "thinking" in chunk:
-                            thinking_buffer += chunk["thinking"]
-                            narrative.add_thinking(chunk["thinking"])
-                        elif "narrative" in chunk:
-                            narrative.add_narrative(chunk["narrative"])
-                            narrative.flush_narrative()
-                        elif "delta" in chunk:
-                            narrative.flush_narrative()
-                            narrative.flush_thinking()
-                            delta = chunk["delta"]
-                            if thinking_buffer:
-                                narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
-                            self.state_manager.apply_delta(delta)
-                            self._update_stats()
-                            if delta.location_change and not is_ask:
-                                narrative.add_location_header(delta.location_change)
-                            if not is_ask:
-                                narrative.add_turn_separator()
-                            if delta.actions and not is_ask:
-                                self._get_actions().set_actions(delta.actions)
-                            self.state_manager.save(self.current_slot)
-                    break
-                except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
-                    last_error = e
-                    narrative._thinking_buffer = ""
-                    narrative._narrative_buffer = ""
-                    if attempt < 2:
-                        delay = 2 * (attempt + 1)
-                        self._current_query_message = f"Retrying in {delay}s..."
-                        narrative.add_system_event(f"[dim italic]Connection failed — retrying in {delay}s...[/dim italic]")
-                        await asyncio.sleep(delay)
-                    else:
-                        elapsed = time.monotonic() - self._query_start_time
-                        self._stop_query_timer()
-                        self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
-                        narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts ({elapsed:.1f}s).[/bold red]")
-                        narrative.add_system_event("[dim italic]Autosave not modified — your progress is preserved. Select Retry or type a new command.[/dim italic]")
-                        if thinking_buffer:
-                            narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
-                        self._last_failed_input = stripped
-                        self._get_actions().set_actions(["\u21bb Retry connection"])
-        finally:
-            if not last_error:
+        error_occurred = False
+        async for event in self.service.execute_turn(compiled):
+            if "attempt" in event:
+                if not no_phrase:
+                    narrative.add_system_event(f"[dim]{random.choice(THINKING_PHRASES)}[/dim]")
+            elif "thinking" in event:
+                thinking_buffer += event["thinking"]
+                narrative.add_thinking(event["thinking"])
+            elif "narrative" in event:
+                narrative.add_narrative(event["narrative"])
+                narrative.flush_narrative()
+            elif "delta" in event:
+                narrative.flush_narrative()
+                narrative.flush_thinking()
+                delta = event["delta"]
+                if thinking_buffer:
+                    narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
+                self.state_manager.apply_delta(delta)
+                self._update_stats()
+                if delta.location_change and not is_ask:
+                    narrative.add_location_header(delta.location_change)
+                if not is_ask:
+                    narrative.add_turn_separator()
+                if delta.actions and not is_ask:
+                    self._get_actions().set_actions(delta.actions)
+                self.state_manager.save(self.current_slot)
+            elif "retry" in event:
+                narrative._thinking_buffer = ""
+                narrative._narrative_buffer = ""
+                self._current_query_message = f"Retrying in {event['retry']['delay']}s..."
+                narrative.add_system_event(f"[dim italic]Connection failed — retrying in {event['retry']['delay']}s...[/dim italic]")
+            elif "error" in event:
+                error_occurred = True
+                elapsed = time.monotonic() - self._query_start_time
                 self._stop_query_timer()
-            if is_ask and saved_actions:
-                self._get_actions().set_actions(saved_actions)
-            if not last_error:
-                self._set_status(self.STATUS_IDLE)
+                self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
+                narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts ({elapsed:.1f}s).[/bold red]")
+                narrative.add_system_event("[dim italic]Autosave not modified — your progress is preserved. Select Retry or type a new command.[/dim italic]")
+                if thinking_buffer:
+                    narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
+                self._last_failed_input = stripped
+                self._get_actions().set_actions(["\u21bb Retry connection"])
+
+        if not error_occurred:
+            self._stop_query_timer()
+            self._set_status(self.STATUS_IDLE)
+        if is_ask and saved_actions:
+            self._get_actions().set_actions(saved_actions)
