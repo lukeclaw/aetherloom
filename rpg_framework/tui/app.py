@@ -99,6 +99,10 @@ class App(TextualApp):
             command = stripped[len("/skills"):].strip()
             compiled = self.compiler.compile_skills(self.state_manager.get_state(), command)
             narrative.add_system_event("[dim]Managing skills...[/dim]")
+        elif stripped.startswith(("/difficulty", "/playstyle", "/name")):
+            command = stripped[len(stripped.split()[0]):].strip()
+            compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
+            narrative.add_system_event("[dim]Updating configuration...[/dim]")
         else:
             compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
 

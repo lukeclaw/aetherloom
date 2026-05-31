@@ -40,9 +40,6 @@ FIELD REFERENCE:
 "max_mana_change": Permanent max MP increase/decrease
 "max_stamina_change": Permanent max STM increase/decrease
 
---- Character Mutations ---
-"character_name": New name (string) — rename the character
-
 --- Location / Encounter ---
 "location_change": New location name (string) or null
 "location_description": New description (string) or null
@@ -61,10 +58,6 @@ FIELD REFERENCE:
 
 --- Quest ---
 "current_quest": Object with "title", "objective", "completed" (default false) or null to clear
-
---- Framework Config ---
-"difficulty": "easy" | "normal" | "hard" | "hardcore"
-"playstyle": "immersive_sim" | "narrative_driven" | "tactical" | "speed_run"
 
 --- Suggested Actions ---
 "actions": Array of action strings the player can choose from next turn
@@ -144,6 +137,30 @@ Omit everything that does not change."""
     def compile_skills(self, state: GameState, user_input: str) -> str:
         return self.SKILLS_TEMPLATE.format(
             skills=self._fmt_skills(state),
+            user_input=user_input,
+        )
+
+    CONFIG_TEMPLATE = """===== CONFIGURATION =====
+
+Character Name: {character_name}
+Difficulty: {difficulty}
+Playstyle: {playstyle}
+
+The player says: "{user_input}"
+
+Respond with a JSON object to update configuration.
+Include any of these fields that change:
+- "character_name": New name (string)
+- "difficulty": "easy" | "normal" | "hard" | "hardcore"
+- "playstyle": "immersive_sim" | "narrative_driven" | "tactical" | "speed_run"
+You may also include "narrative" and "actions".
+Omit everything that does not change."""
+
+    def compile_config(self, state: GameState, user_input: str) -> str:
+        return self.CONFIG_TEMPLATE.format(
+            character_name=state.character.name,
+            difficulty=state.config.difficulty.value,
+            playstyle=state.config.playstyle.value,
             user_input=user_input,
         )
 
