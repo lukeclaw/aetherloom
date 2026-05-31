@@ -46,5 +46,5 @@ class NarrativePane(RichLog):
         """Show the initial welcome message."""
         if not self._init_message_shown:
             self.write("Welcome to AETHERLOOM")
-            self.add_system_event("Your journey begins at the Crossroads...")
+            self.write("[dim]Type anything to begin your adventure...[/dim]")
             self._init_message_shown = True

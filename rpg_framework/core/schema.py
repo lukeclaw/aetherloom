@@ -65,8 +65,8 @@ class Quest(BaseModel):
 
 
 class WorldState(BaseModel):
-    current_location: str = "Crossroads"
-    location_description: str = "A dusty intersection of ancient stone paths."
+    current_location: str = "the unknown"
+    location_description: str = "Your story has yet to be written..."
     active_encounter: Optional[str] = None
     turn_count: int = Field(default=0, ge=0)
     narrative_history: list[str] = Field(default_factory=list)

@@ -6,6 +6,8 @@ class PromptCompiler:
 
     SYSTEM_TEMPLATE = """You are the narrator of a text-based RPG. Every response must advance the story.
 
+Note: If the location is "the unknown", this is the very first turn. Establish the opening scene — set a memorable starting location, a vivid description, and initial character state through the delta fields. Be creative; no two adventures should start the same.
+
 ===== CURRENT STATE =====
 Character: {character_name}
 Level: {level} | XP: {xp}
