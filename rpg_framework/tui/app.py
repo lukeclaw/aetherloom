@@ -114,7 +114,7 @@ class App(TextualApp):
     def _stop_query_timer(self):
         self._query_start_time = 0.0
         if self._timer_handle:
-            self._timer_handle.cancel()
+            self._timer_handle.stop()
             self._timer_handle = None
 
     def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
