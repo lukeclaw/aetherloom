@@ -18,6 +18,8 @@ Inventory: {inventory}
 Equipment: {equipment}
 Skills: {skills}
 Quest: {quest}
+Key Facts:
+{key_facts}
 Last Suggested Actions: {last_actions}
 =========================
 
@@ -78,6 +80,14 @@ FIELD REFERENCE:
 
 --- Quest ---
 "current_quest": Object with "title", "objective", "completed" (default false) or null to clear
+
+--- Key Facts (incremental, long-term memory) ---
+"key_facts_added": A short standalone sentence recording a detail the story should never forget —
+  a named NPC and their role/promise, a discovered secret, an important item's origin, a
+  long-term consequence of a choice, etc. Add this whenever such a detail first appears.
+  Omit if nothing new and notable happened.
+"key_facts_removed": Exact text of a key fact that is no longer relevant (e.g. a promise was
+  fulfilled or a secret was resolved). Omit if nothing should be removed.
 
 --- Suggested Actions ---
 "actions": Array of action strings the player can choose from next turn

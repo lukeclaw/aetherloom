@@ -63,6 +63,11 @@ class PromptCompiler:
             return "None"
         return "; ".join(f"{s.name} (Lv.{s.level})" + (f" — {s.description}" if s.description else "") for s in state.character.skills)
 
+    def _fmt_key_facts(self, state: GameState) -> str:
+        if not state.world.key_facts:
+            return "None"
+        return "\n".join(f"- {fact}" for fact in state.world.key_facts)
+
     def _fmt_quest(self, state: GameState) -> str:
         q = state.world.current_quest
         if not q:
@@ -166,6 +171,7 @@ class PromptCompiler:
             equipment=self._fmt_equipment(state),
             skills=self._fmt_skills(state),
             quest=self._fmt_quest(state),
+            key_facts=self._fmt_key_facts(state),
             last_actions="; ".join(state.world.last_actions) if state.world.last_actions else "None",
         )
 

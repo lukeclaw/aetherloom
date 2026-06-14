@@ -79,6 +79,7 @@ class WorldState(BaseModel):
     current_quest: Optional[Quest] = None
     last_actions: list[str] = []
     turns: list[Turn] = Field(default_factory=list)
+    key_facts: list[str] = Field(default_factory=list)
 
 
 class FrameworkConfig(BaseModel):
@@ -131,6 +132,10 @@ class StateDelta(BaseModel):
 
     # Quest
     current_quest: Optional[Quest] = None
+
+    # Key facts (incremental)
+    key_facts_added: Optional[str] = None
+    key_facts_removed: Optional[str] = None
 
     # Framework config
     difficulty: Optional[DifficultyLevel] = None

@@ -115,6 +115,15 @@ class StateManager:
         if delta.current_quest is not None:
             self.state.world.current_quest = delta.current_quest
 
+        # --- Key facts (incremental) ---
+        if delta.key_facts_added is not None and delta.key_facts_added not in self.state.world.key_facts:
+            self.state.world.key_facts.append(delta.key_facts_added)
+        if delta.key_facts_removed is not None:
+            self.state.world.key_facts = [
+                fact for fact in self.state.world.key_facts
+                if fact != delta.key_facts_removed
+            ]
+
         # --- Framework config ---
         if delta.difficulty is not None:
             self.state.config.difficulty = delta.difficulty
