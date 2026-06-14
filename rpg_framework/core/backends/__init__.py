@@ -1,6 +1,25 @@
 from typing import AsyncIterator, Protocol
 
 
+LLM_PROVIDER_PRESETS = {
+    "mlx": {
+        "base_url": "http://10.0.0.18:8080/v1",
+        "api_key": "mlx",
+        "model": "mlx-community/Qwen3.6-27B-AEON-Ultimate-Uncensored-BF16-mlx-4Bit",
+    },
+    "deepseek": {
+        "base_url": "https://api.deepseek.com/v1",
+        "api_key": "",
+        "model": "deepseek-chat",
+    },
+    "custom": {
+        "base_url": "",
+        "api_key": "",
+        "model": "",
+    },
+}
+
+
 class LLMBackend(Protocol):
     """Protocol for LLM backends.
 
@@ -33,3 +52,14 @@ class ImageBackend(Protocol):
     ) -> bytes: ...
 
     async def health(self) -> dict: ...
+
+
+def create_llm_backend(settings) -> LLMBackend:
+    """Create the configured LLM backend.
+
+    All providers ("mlx", "deepseek", "custom") use the same
+    OpenAI-compatible engine — only the `Settings` values differ.
+    """
+    from rpg_framework.core.backends.openai_compatible import OpenAICompatibleEngine
+
+    return OpenAICompatibleEngine(settings)

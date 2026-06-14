@@ -12,6 +12,6 @@ from .schema import (
 )
 
 from .config import Settings
-from .backends import LLMBackend
-from .backends.mlx import MLXOpenAIEngine
+from .backends import LLMBackend, create_llm_backend
+from .backends.openai_compatible import OpenAICompatibleEngine
 from .service import GameService

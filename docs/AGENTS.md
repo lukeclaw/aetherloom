@@ -11,7 +11,7 @@ User input (Enter or action selected)
     → command routing (12-way if/elif)
     → PromptCompiler.compile(state, input)    [core/compiler.py]
     → GameService.execute_turn(compiled)      [core/service.py]
-      → MLXOpenAIEngine.generate()            [core/backends/mlx.py]
+      → OpenAICompatibleEngine.generate()     [core/backends/openai_compatible.py]
         → streams thinking/narrative tokens
       → retry loop (3 attempts, exponential backoff)
       → yields events: attempt/thinking/narrative/delta/retry/error
@@ -56,7 +56,7 @@ Methods: `compile()`, `compile_equipment()`, `compile_skills()`,
 
 ### `core/backends/`
 **`LLMBackend`** protocol in `__init__.py` — the interface contract. Current
-implementation: **`MLXOpenAIEngine`** in `mlx.py` — OpenAI-compatible SSE
+implementation: **`OpenAICompatibleEngine`** in `openai_compatible.py` — generic OpenAI-compatible SSE
 streaming over aiohttp, `cancel()` support, regex-based JSON extraction.
 
 ### `core/service.py`
@@ -117,7 +117,7 @@ Run all at once: `opencode audit` after committing changes.
 - Enter posts `ActionSelected` → feeds to `_process_input()`
 
 ### Cancellation
-- `MLXOpenAIEngine.cancel()` closes the active aiohttp response
+- `OpenAICompatibleEngine.cancel()` closes the active aiohttp response
 - `App.action_quit()` calls `cancel()` then `self.exit()`
 
 ### Error recovery

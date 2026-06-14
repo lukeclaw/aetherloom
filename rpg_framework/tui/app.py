@@ -7,7 +7,7 @@ import random
 
 from rpg_framework.core.compiler import PromptCompiler
 from rpg_framework.core.config import Settings
-from rpg_framework.core.backends.mlx import MLXOpenAIEngine
+from rpg_framework.core.backends import create_llm_backend
 from rpg_framework.core.backends.lens import LensImageBackend
 from rpg_framework.core.schema import Turn
 from rpg_framework.core.service import GameService
@@ -48,7 +48,7 @@ class App(TextualApp):
         self.settings = Settings.load()
         self.state_manager = StateManager()
         self.compiler = PromptCompiler()
-        self.engine = MLXOpenAIEngine(self.settings)
+        self.engine = create_llm_backend(self.settings)
         self.service = GameService(self.engine, self.settings)
         self.lens_backend = LensImageBackend(self.settings)
         self.current_slot = self.settings.autosave_slot
@@ -96,7 +96,7 @@ class App(TextualApp):
 
     def _reconfigure_engine(self):
         self.engine.cancel()
-        self.engine = MLXOpenAIEngine(self.settings)
+        self.engine = create_llm_backend(self.settings)
         self.service = GameService(self.engine, self.settings)
         self.lens_backend = LensImageBackend(self.settings)
 

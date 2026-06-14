@@ -2,6 +2,8 @@ from textual.screen import Screen
 from textual.widgets import Static, Input, Select, Button, Label
 from textual.containers import Vertical, Horizontal
 
+from rpg_framework.core.backends import LLM_PROVIDER_PRESETS
+
 
 class SettingsScreen(Screen):
     """LLM provider configuration screen."""
@@ -63,7 +65,7 @@ class SettingsScreen(Screen):
             yield Static("LLM Provider Configuration", id="settings-title")
             yield Label("Provider")
             yield Select(
-                [(p, p) for p in ("mlx",)],
+                [(p, p) for p in ("mlx", "deepseek", "custom")],
                 id="provider",
                 prompt="Select provider",
             )
@@ -104,6 +106,29 @@ class SettingsScreen(Screen):
         self.query_one("#lens-height", Input).value = str(s.lens_default_height)
         self.query_one("#lens-steps", Input).value = str(s.lens_default_steps)
         self.query_one("#lens-output-dir", Input).value = s.lens_output_dir
+        self._previous_provider = s.llm_provider
+
+    def on_select_changed(self, event: Select.Changed):
+        if event.select.id != "provider":
+            return
+        new_provider = event.value
+        if new_provider not in LLM_PROVIDER_PRESETS:
+            # Select always offers a blank "prompt" option; ignore it so
+            # _previous_provider keeps tracking the last real provider.
+            return
+        old_preset = LLM_PROVIDER_PRESETS.get(self._previous_provider)
+        new_preset = LLM_PROVIDER_PRESETS.get(new_provider)
+        if old_preset and new_preset:
+            field_map = {
+                "base-url": "base_url",
+                "api-key": "api_key",
+                "model": "model",
+            }
+            for widget_id, preset_key in field_map.items():
+                input_widget = self.query_one(f"#{widget_id}", Input)
+                if input_widget.value == old_preset[preset_key]:
+                    input_widget.value = new_preset[preset_key]
+        self._previous_provider = new_provider
 
     def on_button_pressed(self, event: Button.Pressed):
         if event.button.id == "save":

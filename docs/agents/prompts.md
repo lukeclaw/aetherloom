@@ -39,7 +39,7 @@ stat deltas and actions. The raw LLM output uses `---JSON---` as a delimiter:
 { "narrative": "...", "health_change": -5, ... }
 ```
 
-The `LLMBackend` implementation in `core/backends/mlx.py` splits on this
+The `LLMBackend` implementation in `core/backends/openai_compatible.py` splits on this
 delimiter, streams the narrative in chunks, then parses the JSON into a
 `StateDelta`.
 
@@ -64,7 +64,7 @@ All in `PromptCompiler`:
    needs to read it (add to template) or modify it (add to StateDelta + template).
 3. **Narrative delimiter** — the `---JSON---` delimiter must remain unique and
    unlikely to appear in story text. Any change to the delimiter must be
-   mirrored in `MLXOpenAIEngine` and `Settings.narrative_delimiter`.
+   mirrored in `OpenAICompatibleEngine` and `Settings.narrative_delimiter`.
 4. **Chunk size** — `narrative_chunk_size` controls streaming granularity.
    Too large = choppy display. Too small = overhead. Default 100 chars.
 5. **Output validation** — `_extract_json()` uses regex `\{.*\}` which is

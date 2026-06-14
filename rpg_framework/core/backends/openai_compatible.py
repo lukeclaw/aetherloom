@@ -9,8 +9,15 @@ from rpg_framework.core.config import Settings
 from rpg_framework.core.schema import StateDelta
 
 
-class MLXOpenAIEngine:
-    """LLM backend using an OpenAI-compatible API (MLX server)."""
+class OpenAICompatibleEngine:
+    """Generic LLM backend for OpenAI-compatible chat-completions APIs.
+
+    Works with any server exposing a `/chat/completions` SSE streaming
+    endpoint compatible with the OpenAI API shape, including local MLX
+    servers, DeepSeek, and other OpenAI-compatible providers. Behavior is
+    fully driven by `Settings` (`llm_base_url`, `llm_api_key`, `llm_model`,
+    `llm_temperature`, `llm_max_tokens`, `llm_timeout`).
+    """
 
     def __init__(self, settings: Settings):
         self.settings = settings
