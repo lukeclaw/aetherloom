@@ -103,6 +103,14 @@ class OpenAICompatibleEngine:
         # narrative isn't shown twice.
         if narrative_text and narrative_text in thinking_text:
             thinking_text = thinking_text[:thinking_text.index(narrative_text)].strip()
+        elif not narrative_text and "\n\n" in thinking_text:
+            # The model omitted the JSON "narrative" field. Fall back to
+            # splitting the pre-JSON text into a lead-in (first paragraph)
+            # and the narrative (the rest).
+            lead_in, narrative_text = thinking_text.split("\n\n", 1)
+            thinking_text = lead_in.strip()
+            narrative_text = narrative_text.strip()
+            json_data["narrative"] = narrative_text
 
         if thinking_text:
             for i in range(0, len(thinking_text), cfg.narrative_chunk_size):
