@@ -26,10 +26,11 @@ Last Suggested Actions: {last_actions}
 Write your response in exactly TWO parts, separated by ONE line containing ONLY ---JSON---.
 
 PART 1 — Reasoning and narrative (before ---JSON---)
-First, think step-by-step about the player's action. Weigh the context, the established
-world, the active difficulty, and the playstyle. Consider 2-3 possible directions the
-scene could go, assess consequences, then decide the most interesting outcome.
-Then write the story narrative as plain prose. Do NOT include ANY JSON syntax in this part.
+First, think step-by-step about the player's action in 2-4 short sentences (no more than
+80 words total). Weigh the context, the established world, the active difficulty, and the
+playstyle, then decide the most interesting outcome. Do not over-explain — keep it brief.
+Then write the story narrative as plain prose, no more than 150 words. Do NOT include ANY
+JSON syntax in this part.
 
 PART 2 — JSON (after ---JSON---)
 A JSON object with ONLY the fields that change. See FIELD REFERENCE below. The "narrative"
