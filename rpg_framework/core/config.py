@@ -10,10 +10,17 @@ class Settings(BaseModel):
 
     llm_base_url: str = "http://10.0.0.18:8080/v1"
     llm_api_key: str = "mlx"
-    llm_model: str = "mlx-community/gemma-4-31b-it-4bit"
+    llm_model: str = "mlx-community/Qwen3.6-27B-AEON-Ultimate-Uncensored-BF16-mlx-4Bit"
     llm_temperature: float = 0.9
     llm_max_tokens: int = 8192
     llm_timeout: int = 180
+
+    lens_base_url: str = "http://10.0.0.18:8765"
+    lens_enabled: bool = True
+    lens_default_width: int = 512
+    lens_default_height: int = 512
+    lens_default_steps: int = 20
+    lens_output_dir: str = "~/.aetherloom/images"
 
     thinking_delimiter: str = "---THINKING---"
     narrative_delimiter: str = "---JSON---"

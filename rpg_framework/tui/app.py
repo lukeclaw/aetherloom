@@ -8,6 +8,7 @@ import random
 from rpg_framework.core.compiler import PromptCompiler
 from rpg_framework.core.config import Settings
 from rpg_framework.core.backends.mlx import MLXOpenAIEngine
+from rpg_framework.core.backends.lens import LensImageBackend
 from rpg_framework.core.schema import Turn
 from rpg_framework.core.service import GameService
 from rpg_framework.core.state import StateManager
@@ -49,6 +50,7 @@ class App(TextualApp):
         self.compiler = PromptCompiler()
         self.engine = MLXOpenAIEngine(self.settings)
         self.service = GameService(self.engine, self.settings)
+        self.lens_backend = LensImageBackend(self.settings)
         self.current_slot = self.settings.autosave_slot
         self._last_failed_input: str | None = None
         self._query_start_time: float = 0.0
@@ -96,6 +98,7 @@ class App(TextualApp):
         self.engine.cancel()
         self.engine = MLXOpenAIEngine(self.settings)
         self.service = GameService(self.engine, self.settings)
+        self.lens_backend = LensImageBackend(self.settings)
 
     def _start_query_timer(self, message: str):
         self._query_start_time = time.monotonic()
@@ -124,6 +127,67 @@ class App(TextualApp):
             return
         self.call_later(self._process_input, event.action)
 
+    async def _handle_showme(self, description: str = ""):
+        """Generate an image via the LAN Lens server and open it.
+
+        If no description is given, uses the last narrative from the LLM.
+        """
+        narrative = self._get_narrative()
+        if not self.settings.lens_enabled:
+            narrative.add_system_event("[dim italic]Lens image generation is disabled. Enable it in Settings.[/dim italic]")
+            return
+
+        # Resolve prompt: explicit description, or last narrative from LLM
+        prompt = description.strip()
+        if not prompt:
+            turns = self.state_manager.get_state().world.turns
+            if not turns or not turns[-1].narrative:
+                narrative.add_system_event("[dim italic]No narrative to visualize yet. Try playing a turn first, or use /showme <description>.[/dim italic]")
+                return
+            prompt = turns[-1].narrative.strip()
+
+        # Truncate overly long prompts (Lens encoders have context limits)
+        if len(prompt) > 500:
+            prompt = prompt[:497] + "..."
+
+        self._start_query_timer("Generating image via Lens...")
+        narrative.add_system_event(f"[dim]Showing: {prompt[:120]}{'...' if len(prompt) > 120 else ''}[/dim]")
+
+        try:
+            image_bytes = await self.lens_backend.generate(prompt)
+        except ConnectionError:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Lens model not loaded on server at {self.settings.lens_base_url}[/bold red]")
+            narrative.add_system_event("[dim italic]Wait for the server to finish loading or check the URL in Settings.[/dim italic]")
+            return
+        except ValueError as e:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Lens server error: {e}[/bold red]")
+            return
+        except Exception as e:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Cannot reach Lens server at {self.settings.lens_base_url}[/bold red]")
+            narrative.add_system_event(f"[dim italic]{e}[/dim italic]")
+            return
+
+        try:
+            path = self.lens_backend.save_image(image_bytes, prompt)
+        except OSError as e:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Failed to save image: {e}[/bold red]")
+            return
+
+        self._stop_query_timer()
+        self._set_status(self.STATUS_IDLE)
+        narrative.add_system_event(f"[dim]Image saved: {path}[/dim]")
+
+        # Open the image on macOS
+        import subprocess
+        try:
+            subprocess.Popen(["open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass  # opening is best-effort
+
     async def _process_input(self, user_input: str):
         """Process player input through the full pipeline."""
         if not user_input.strip():
@@ -146,7 +210,7 @@ class App(TextualApp):
             saved_actions = list(self._get_actions().actions) if self._get_actions().actions else []
             compiled = self.compiler.compile_ask(self.state_manager.get_state(), stripped[len("/ask"):].strip())
 
-        if not is_ask:
+        if not is_ask and not stripped.startswith("/showme"):
             self._get_actions().set_actions([])
 
         if stripped in ("/", "/help"):
@@ -162,7 +226,13 @@ class App(TextualApp):
             narrative.add_system_event("  [bold]/delete [slot][/bold] [dim]— delete a save[/dim]")
             narrative.add_system_event("  [bold]/new[/bold] [dim]— start a new story[/dim]")
             narrative.add_system_event("  [bold]/ask [question][/bold] [dim]— ask about your surroundings[/dim]")
+            narrative.add_system_event("  [bold]/showme [description][/bold] [dim]— visualize the scene via Lens[/dim]")
             narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
+            return
+
+        if stripped.startswith("/showme"):
+            description = stripped[len("/showme"):].strip()
+            await self._handle_showme(description)
             return
 
         if stripped.startswith("/equipment"):
