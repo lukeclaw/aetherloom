@@ -77,6 +77,12 @@ FIELD REFERENCE:
 
 --- Full Replacement Lists (omit to leave unchanged) ---
 "status_effects": Array of {{"name", "duration", "description"}} — replaces ALL status effects
+"skills": Array of {{"name", "level" (default 1), "description"}} — replaces ALL skills. Include
+  this ONLY when the story grants/changes a skill (e.g. learning a technique from an NPC,
+  a level-up unlocking an ability) — repeat the full existing list plus the change.
+"equipment": Array of {{"name", "slot", "bonuses"}} — replaces ALL equipment. Include this ONLY
+  when the story changes what's equipped (e.g. picking up and wielding a new weapon) — repeat
+  the full existing list plus the change.
 
 --- Quest ---
 "current_quest": Object with "title", "objective", "completed" (default false) or null to clear
