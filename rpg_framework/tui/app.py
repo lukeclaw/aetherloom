@@ -352,8 +352,8 @@ class App(TextualApp):
             elif "narrative" in event:
                 narrative.add_narrative(event["narrative"])
             elif "delta" in event:
-                narrative.flush_narrative()
                 narrative.flush_thinking()
+                narrative.flush_narrative()
                 delta = event["delta"]
                 current_turn.narrative = delta.narrative
                 current_turn.thinking = thinking_buffer

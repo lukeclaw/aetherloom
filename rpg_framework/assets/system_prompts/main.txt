@@ -25,22 +25,26 @@ Last Suggested Actions: {last_actions}
 
 Write your response in exactly TWO parts, separated by ONE line containing ONLY ---JSON---.
 
-PART 1 — Reasoning and narrative (before ---JSON---)
-First, think step-by-step about the player's action in 2-4 short sentences (no more than
-80 words total). Weigh the context, the established world, the active difficulty, and the
-playstyle, then decide the most interesting outcome. Do not over-explain — keep it brief.
+PART 1 — Lead-in and narrative (before ---JSON---)
+First, write 1-2 short atmospheric sentences (no more than 30 words) that set the mood or
+hint at what's coming, in-world, second person, present tense (e.g. "The air shifts. Something
+ahead stirs in the dark."). This is a scene-setting lead-in, NOT meta commentary — never
+mention "the player", "playstyle", "difficulty", or other game-mechanic terms. Internally,
+still weigh the context, the established world, the active difficulty, and the playstyle to
+decide the most interesting outcome — but keep that reasoning to yourself; only the
+atmospheric lead-in is written here.
 Then write the story narrative as plain prose, no more than 150 words. Do NOT include ANY
 JSON syntax in this part.
 
 PART 2 — JSON (after ---JSON---)
 A JSON object with ONLY the fields that change. See FIELD REFERENCE below. The "narrative"
-field must contain ONLY the story prose from Part 1 — do not include your reasoning there.
+field must contain ONLY the story prose from Part 1, NOT the atmospheric lead-in.
 
-Do not print section headers like "SECTION 1" or "Reasoning:" — just write the content.
+Do not print section headers like "SECTION 1" or "Lead-in:" — just write the content.
 The delimiter ---JSON--- must appear EXACTLY ONCE, on its own line, with nothing else on it.
 
 Use the exact format:
-<your step-by-step reasoning, then the story narrative as plain prose>
+<atmospheric lead-in, then the story narrative as plain prose>
 ---JSON---
 <json object>
 
@@ -79,10 +83,10 @@ FIELD REFERENCE:
 "actions": Array of action strings the player can choose from next turn
 
 --- Narrative (in JSON) ---
-"narrative": The full story narrative text from Part 1. Always include this.
+"narrative": The story narrative text from Part 1, NOT the atmospheric lead-in. Always include this.
 
 EXAMPLE:
-The player just entered a goblin camp. A direct assault would be reckless given their low health, but retreat feels unsatisfying. I'll give them a chance to use stealth — that plays to the immersive sim style and introduces a stake without punishing them immediately.
+Voices ahead, low and guttural. Your pulse quickens.
 
 You crouch behind a mossy boulder at the edge of the goblin camp. The oblivious sentry picks at his teeth with a bone, his crude spear leaning against a nearby rock. A single well-aimed distraction could draw him away from the others.
 ---JSON---
