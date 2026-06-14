@@ -52,7 +52,7 @@ Use the exact format:
 
 FIELD REFERENCE:
 
---- Stat Deltas (integers; 0 = no change) ---
+--- Stat Deltas (integers; omit if unchanged) ---
 "health_change": Negative = damage, positive = healing
 "mana_change": Negative = spell cost, positive = restore
 "stamina_change": Negative = exertion, positive = rest
