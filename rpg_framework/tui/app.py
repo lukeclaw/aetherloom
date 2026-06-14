@@ -341,7 +341,9 @@ class App(TextualApp):
         thinking_buffer = ""
         error_occurred = False
         current_turn = Turn(user_input=stripped)
-        self.state_manager.get_state().world.turns.append(current_turn)
+        is_story_turn = not is_ask and not no_phrase
+        if is_story_turn:
+            self.state_manager.get_state().world.turns.append(current_turn)
         async for event in self.service.execute_turn(compiled):
             if "attempt" in event:
                 if not no_phrase:
