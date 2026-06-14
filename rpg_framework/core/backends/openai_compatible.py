@@ -94,13 +94,20 @@ class OpenAICompatibleEngine:
             thinking_text = full_text.strip()
             json_source = full_text
 
+        json_data = self._extract_json(json_source)
+        narrative_text = json_data.get("narrative", "")
+
+        # The prompt asks the model to write the narrative as part of its
+        # pre-JSON text, then repeat it verbatim in the JSON "narrative"
+        # field. Strip that duplicate from the displayed reasoning so the
+        # narrative isn't shown twice.
+        if narrative_text and narrative_text in thinking_text:
+            thinking_text = thinking_text[:thinking_text.index(narrative_text)].strip()
+
         if thinking_text:
             for i in range(0, len(thinking_text), cfg.narrative_chunk_size):
                 yield {"thinking": thinking_text[i:i + cfg.narrative_chunk_size]}
 
-        json_data = self._extract_json(json_source)
-
-        narrative_text = json_data.get("narrative", "")
         if narrative_text:
             for i in range(0, len(narrative_text), cfg.narrative_chunk_size):
                 yield {"narrative": narrative_text[i:i + cfg.narrative_chunk_size]}
