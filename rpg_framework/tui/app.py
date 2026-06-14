@@ -351,7 +351,6 @@ class App(TextualApp):
                 narrative.add_thinking(event["thinking"])
             elif "narrative" in event:
                 narrative.add_narrative(event["narrative"])
-                narrative.flush_narrative()
             elif "delta" in event:
                 narrative.flush_narrative()
                 narrative.flush_thinking()
