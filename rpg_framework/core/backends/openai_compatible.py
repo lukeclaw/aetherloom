@@ -56,7 +56,6 @@ class OpenAICompatibleEngine:
         }
 
         full_text = ""
-        thinking_text = ""
         buffer = ""
         timeout = aiohttp.ClientTimeout(total=cfg.llm_timeout)
         async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -79,7 +78,6 @@ class OpenAICompatibleEngine:
                                 reasoning = delta.get("reasoning_content", "")
                                 content = delta.get("content", "")
                                 if reasoning:
-                                    thinking_text += reasoning
                                     yield {"thinking": reasoning}
                                 if content:
                                     full_text += content
@@ -88,34 +86,25 @@ class OpenAICompatibleEngine:
                 finally:
                     self._current_response = None
 
-        thinking_text = ""
-        narrative_text = ""
-        json_source = full_text
-
-        thinking_pos = full_text.find(cfg.thinking_delimiter)
-        if thinking_pos >= 0:
-            thinking_text = full_text[:thinking_pos].strip()
-            remainder = full_text[thinking_pos + len(cfg.thinking_delimiter):]
-            json_source = remainder
-            delim_pos = remainder.find(cfg.narrative_delimiter)
-            if delim_pos >= 0:
-                narrative_text = remainder[:delim_pos].strip()
-                json_source = remainder[delim_pos + len(cfg.narrative_delimiter):]
+        delim_pos = full_text.rfind(cfg.narrative_delimiter)
+        if delim_pos >= 0:
+            thinking_text = full_text[:delim_pos].strip()
+            json_source = full_text[delim_pos + len(cfg.narrative_delimiter):]
         else:
-            delim_pos = full_text.find(cfg.narrative_delimiter)
-            if delim_pos >= 0:
-                narrative_text = full_text[:delim_pos].strip()
-                json_source = full_text[delim_pos + len(cfg.narrative_delimiter):]
+            thinking_text = full_text.strip()
+            json_source = full_text
 
         if thinking_text:
             for i in range(0, len(thinking_text), cfg.narrative_chunk_size):
                 yield {"thinking": thinking_text[i:i + cfg.narrative_chunk_size]}
 
+        json_data = self._extract_json(json_source)
+
+        narrative_text = json_data.get("narrative", "")
         if narrative_text:
             for i in range(0, len(narrative_text), cfg.narrative_chunk_size):
                 yield {"narrative": narrative_text[i:i + cfg.narrative_chunk_size]}
 
-        json_data = self._extract_json(json_source)
         debug_log = os.path.expanduser(cfg.debug_log)
         with open(debug_log, "a") as f:
             f.write(f"\n{'='*80}\n[RAW LLM OUTPUT]\n{full_text}\n\n[EXTRACTED JSON]\n{json.dumps(json_data, indent=2)}\n")

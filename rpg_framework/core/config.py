@@ -22,7 +22,6 @@ class Settings(BaseModel):
     lens_default_steps: int = 20
     lens_output_dir: str = "~/.aetherloom/images"
 
-    thinking_delimiter: str = "---THINKING---"
     narrative_delimiter: str = "---JSON---"
     narrative_chunk_size: int = 100
     debug_log: str = "~/.aetherloom_debug.log"

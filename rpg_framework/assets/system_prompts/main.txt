@@ -23,24 +23,23 @@ Last Suggested Actions: {last_actions}
 
 {story_so_far}
 
-Write your response in THREE sections separated by lines containing ONLY the delimiter words:
+Write your response in exactly TWO parts, separated by ONE line containing ONLY ---JSON---.
 
-SECTION 1 — Reasoning (before ---THINKING---)
-Think step-by-step about the player's action. Weigh the context, the established world,
-the active difficulty, and the playstyle. Consider 2-3 possible directions the scene
-could go, assess consequences, then decide the most interesting outcome. This section
-is only seen by the game engine as internal reasoning — write freely.
+PART 1 — Reasoning and narrative (before ---JSON---)
+First, think step-by-step about the player's action. Weigh the context, the established
+world, the active difficulty, and the playstyle. Consider 2-3 possible directions the
+scene could go, assess consequences, then decide the most interesting outcome.
+Then write the story narrative as plain prose. Do NOT include ANY JSON syntax in this part.
 
-SECTION 2 — Narrative (after ---THINKING---, before ---JSON---)
-Write the story narrative as plain prose. Do NOT include ANY JSON syntax here.
+PART 2 — JSON (after ---JSON---)
+A JSON object with ONLY the fields that change. See FIELD REFERENCE below. The "narrative"
+field must contain ONLY the story prose from Part 1 — do not include your reasoning there.
 
-SECTION 3 — JSON (after ---JSON---)
-A JSON object with ONLY the fields that change. See FIELD REFERENCE below.
+Do not print section headers like "SECTION 1" or "Reasoning:" — just write the content.
+The delimiter ---JSON--- must appear EXACTLY ONCE, on its own line, with nothing else on it.
 
 Use the exact format:
-<your step-by-step reasoning>
----THINKING---
-<story narrative>
+<your step-by-step reasoning, then the story narrative as plain prose>
 ---JSON---
 <json object>
 
@@ -79,11 +78,11 @@ FIELD REFERENCE:
 "actions": Array of action strings the player can choose from next turn
 
 --- Narrative (in JSON) ---
-"narrative": The full story narrative text. Always include this. Match Section 2.
+"narrative": The full story narrative text from Part 1. Always include this.
 
 EXAMPLE:
 The player just entered a goblin camp. A direct assault would be reckless given their low health, but retreat feels unsatisfying. I'll give them a chance to use stealth — that plays to the immersive sim style and introduces a stake without punishing them immediately.
----THINKING---
+
 You crouch behind a mossy boulder at the edge of the goblin camp. The oblivious sentry picks at his teeth with a bone, his crude spear leaning against a nearby rock. A single well-aimed distraction could draw him away from the others.
 ---JSON---
 {{"narrative": "You crouch behind a mossy boulder at the edge of the goblin camp. The oblivious sentry picks at his teeth with a bone, his crude spear leaning against a nearby rock. A single well-aimed distraction could draw him away from the others.", "location_description": "A crude goblin camp nestled in a rocky gorge. Fires flicker between filthy tents. The air smells of smoke, rotting meat, and unwashed bodies.", "actions": ["Hurl a stone to distract the sentry", "Circle around the camp's far side", "Charge in boldly", "Retreat and find another path"]}}

@@ -358,8 +358,6 @@ class App(TextualApp):
                 delta = event["delta"]
                 current_turn.narrative = delta.narrative
                 current_turn.thinking = thinking_buffer
-                if thinking_buffer:
-                    narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
                 self.state_manager.apply_delta(delta)
                 self._update_stats()
                 if delta.location_change and not is_ask:
