@@ -2,7 +2,7 @@ from textual.screen import Screen
 from textual.widgets import Static, Input, Select, Button, Label
 from textual.containers import Vertical, Horizontal
 
-from rpg_framework.core.backends import LLM_PROVIDER_PRESETS
+from rpg_framework.core.backends import LLM_PROVIDER_PRESETS, LLM_MODEL_PRESETS
 
 
 class SettingsScreen(Screen):
@@ -75,6 +75,11 @@ class SettingsScreen(Screen):
             yield Input(placeholder="api-key", id="api-key", password=True)
             yield Label("Model")
             yield Input(placeholder="model-name", id="model")
+            yield Select(
+                [],
+                id="model-preset",
+                prompt="Custom (type below)",
+            )
             yield Label("Temperature")
             yield Input(placeholder="0.0 – 2.0", id="temperature")
 
@@ -100,6 +105,11 @@ class SettingsScreen(Screen):
         self.query_one("#base-url", Input).value = s.llm_base_url
         self.query_one("#api-key", Input).value = s.llm_api_key
         self.query_one("#model", Input).value = s.llm_model
+        model_presets = LLM_MODEL_PRESETS.get(s.llm_provider, [])
+        model_preset_select = self.query_one("#model-preset", Select)
+        model_preset_select.set_options([(m, m) for m in model_presets])
+        if s.llm_model in model_presets:
+            model_preset_select.value = s.llm_model
         self.query_one("#temperature", Input).value = str(s.llm_temperature)
         self.query_one("#lens-url", Input).value = s.lens_base_url
         self.query_one("#lens-width", Input).value = str(s.lens_default_width)
@@ -109,6 +119,11 @@ class SettingsScreen(Screen):
         self._previous_provider = s.llm_provider
 
     def on_select_changed(self, event: Select.Changed):
+        if event.select.id == "model-preset":
+            model_presets = LLM_MODEL_PRESETS.get(self._previous_provider, [])
+            if event.value in model_presets:
+                self.query_one("#model", Input).value = event.value
+            return
         if event.select.id != "provider":
             return
         new_provider = event.value
@@ -128,6 +143,10 @@ class SettingsScreen(Screen):
                 input_widget = self.query_one(f"#{widget_id}", Input)
                 if input_widget.value == old_preset[preset_key]:
                     input_widget.value = new_preset[preset_key]
+        model_presets = LLM_MODEL_PRESETS.get(new_provider, [])
+        model_preset_select = self.query_one("#model-preset", Select)
+        model_preset_select.set_options([(m, m) for m in model_presets])
+        model_preset_select.value = Select.NULL
         self._previous_provider = new_provider
 
     def on_button_pressed(self, event: Button.Pressed):

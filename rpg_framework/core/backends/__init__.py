@@ -19,6 +19,12 @@ LLM_PROVIDER_PRESETS = {
     },
 }
 
+LLM_MODEL_PRESETS = {
+    "mlx": [],
+    "deepseek": ["deepseek-chat", "deepseek-reasoner"],
+    "custom": [],
+}
+
 
 class LLMBackend(Protocol):
     """Protocol for LLM backends.
