@@ -372,14 +372,15 @@ class App(TextualApp):
                 narrative._thinking_buffer = ""
                 narrative._narrative_buffer = ""
                 self._current_query_message = f"Retrying in {event['retry']['delay']}s..."
-                narrative.add_system_event(f"[dim italic]Connection failed — retrying in {event['retry']['delay']}s...[/dim italic]")
+                narrative.add_system_event(f"[dim italic]{event['retry'].get('error', 'Connection failed')} — retrying in {event['retry']['delay']}s...[/dim italic]")
             elif "error" in event:
                 error_occurred = True
                 current_turn.thinking = thinking_buffer
                 elapsed = time.monotonic() - self._query_start_time
                 self._stop_query_timer()
                 self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
-                narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts ({elapsed:.1f}s).[/bold red]")
+                narrative.add_system_event(f"[bold red]LLM turn failed after {elapsed:.1f}s.[/bold red]")
+                narrative.add_system_event(f"[red]{event['error']}[/red]")
                 narrative.add_system_event("[dim italic]Autosave not modified — your progress is preserved. Select Retry or type a new command.[/dim italic]")
                 if thinking_buffer:
                     narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")

@@ -58,6 +58,18 @@ Methods: `compile()`, `compile_equipment()`, `compile_skills()`,
 **`LLMBackend`** protocol in `__init__.py` — the interface contract. Current
 implementation: **`OpenAICompatibleEngine`** in `openai_compatible.py` — generic OpenAI-compatible SSE
 streaming over aiohttp, `cancel()` support, regex-based JSON extraction.
+`LLMAuthError` marks rejections retrying cannot fix (401/403/404, bad model).
+
+Providers are presets over the same engine: `openrouter` (default), `mlx`,
+`deepseek`, `custom`. Keys resolve config → env var → macOS keychain via
+`Settings.resolved_api_key()`.
+
+> **Do not assume the providers are at parity.** Only the `mlx` and `deepseek`
+> paths have played real turns. The OpenRouter path has been exercised for its
+> failure modes only — no successful turn has ever run through it, so its
+> streaming, reasoning-token, and prompt-format behavior is unverified. See
+> [openrouter.md](openrouter.md#verification-status) before building on it or
+> reporting it as working.
 
 ### `core/service.py`
 **`GameService`** — wraps `LLMBackend.generate()` with a retry loop. Yields
@@ -122,5 +134,10 @@ Run all at once: `opencode audit` after committing changes.
 
 ### Error recovery
 - 3 retry attempts with exponential backoff (2s, 4s)
+- `LLMAuthError` skips the retries and reports at once — a bad key or unknown
+  model fails identically every time
+- HTTP status is checked before the stream is read. Skipping that check was a
+  real bug: error responses parsed as valid SSE and produced a silent empty turn
+- The provider's own error text is shown, not a generic "failed to reach LLM"
 - On final failure: `_last_failed_input` set, "↻ Retry connection" action shown
 - Autosave only written on successful delta — no corruption on failure

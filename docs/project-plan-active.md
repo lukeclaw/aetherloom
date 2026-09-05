@@ -78,6 +78,12 @@ rpg_framework/
 ### In Progress
 - [x] Test with real MLX server (gemma-4-31b-it-4bit on Mac)
 - [x] Add streaming narrative (token-by-token display instead of wait-for-all)
+- [x] Add OpenRouter as a provider (presets, key resolution, fallback models)
+- [ ] **Play a real OpenRouter turn.** Only the failure paths are tested. Until a
+      turn completes, treat OpenRouter as unverified rather than at parity with
+      MLX/DeepSeek — especially whether these models honor the `---JSON---`
+      two-part prompt format. See `docs/openrouter.md`
+- [ ] Compare 2-3 OpenRouter models on the same save for narrative quality
 - [ ] Add difficulty/playstyle configuration UI
 - [ ] Add image pipeline (optional ASCII art pane)
 

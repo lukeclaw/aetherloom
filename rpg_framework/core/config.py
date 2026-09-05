@@ -1,16 +1,50 @@
+import os
+import subprocess
 from pathlib import Path
 
 from pydantic import BaseModel
 
 
+# Where each provider's key is looked up when `llm_api_key` is left blank.
+# Keeping the key out of config.json means the file can be synced or shared
+# without leaking the credential.
+PROVIDER_KEY_ENV = {
+    "openrouter": "OPENROUTER_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+}
+PROVIDER_KEYCHAIN_SERVICE = {
+    "openrouter": "aetherloom/openrouter",
+    "deepseek": "aetherloom/deepseek",
+}
+
+
+def _keychain_password(service: str) -> str:
+    """Read a password from the macOS keychain. Returns "" if absent."""
+    try:
+        result = subprocess.run(
+            ["security", "find-generic-password", "-s", service, "-w"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if result.returncode != 0:
+        return ""
+    return result.stdout.strip()
+
+
 class Settings(BaseModel):
     config_dir: str = "~/.aetherloom"
 
-    llm_provider: str = "mlx"
+    llm_provider: str = "openrouter"
 
-    llm_base_url: str = "http://10.0.0.18:8080/v1"
-    llm_api_key: str = "mlx"
-    llm_model: str = "mlx-community/Qwen3.6-27B-AEON-Ultimate-Uncensored-BF16-mlx-4Bit"
+    llm_base_url: str = "https://openrouter.ai/api/v1"
+    llm_api_key: str = ""
+    llm_model: str = "minimax/minimax-m3"
+    # Tried in order if `llm_model` is unavailable or rate limited. OpenRouter
+    # only: other providers ignore the extra models in the payload.
+    llm_fallback_models: list[str] = []
     llm_temperature: float = 0.9
     llm_max_tokens: int = 8192
     llm_timeout: int = 180
@@ -32,6 +66,22 @@ class Settings(BaseModel):
     @property
     def config_path(self) -> Path:
         return Path(self.config_dir).expanduser() / "config.json"
+
+    def resolved_api_key(self) -> str:
+        """The key to send, preferring config, then environment, then keychain.
+
+        Returns "" when no key is configured anywhere; the backend turns that
+        into a readable error rather than a bare 401.
+        """
+        if self.llm_api_key:
+            return self.llm_api_key
+        env_name = PROVIDER_KEY_ENV.get(self.llm_provider)
+        if env_name and os.environ.get(env_name):
+            return os.environ[env_name]
+        service = PROVIDER_KEYCHAIN_SERVICE.get(self.llm_provider)
+        if service:
+            return _keychain_password(service)
+        return ""
 
     def save(self):
         path = self.config_path

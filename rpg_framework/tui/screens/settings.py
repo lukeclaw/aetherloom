@@ -65,14 +65,14 @@ class SettingsScreen(Screen):
             yield Static("LLM Provider Configuration", id="settings-title")
             yield Label("Provider")
             yield Select(
-                [(p, p) for p in ("mlx", "deepseek", "custom")],
+                [(p, p) for p in ("openrouter", "mlx", "deepseek", "custom")],
                 id="provider",
                 prompt="Select provider",
             )
             yield Label("Base URL")
             yield Input(placeholder="http://host:port/v1", id="base-url")
             yield Label("API Key")
-            yield Input(placeholder="api-key", id="api-key", password=True)
+            yield Input(placeholder="blank = use env var or keychain", id="api-key", password=True)
             yield Label("Model")
             yield Input(placeholder="model-name", id="model")
             yield Select(
