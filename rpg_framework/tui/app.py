@@ -461,8 +461,7 @@ class App(TextualApp):
                     self._get_actions().set_actions(delta.actions)
                 self.state_manager.save(self.current_slot)
             elif "retry" in event:
-                narrative._thinking_buffer = ""
-                narrative._narrative_buffer = ""
+                narrative.discard_partial()
                 self._current_query_message = f"Retrying in {event['retry']['delay']}s..."
                 narrative.add_system_event(f"[dim italic]{escape(str(event['retry'].get('error', 'Connection failed')))} — retrying in {event['retry']['delay']}s...[/dim italic]")
             elif "error" in event:
