@@ -58,6 +58,7 @@ class App(TextualApp):
         self._query_start_time: float = 0.0
         self._timer_handle = None
         self._current_query_message = ""
+        self._turn_in_progress = False
 
     STATUS_IDLE = "[dim]\u25cb Waiting for input[/dim]"
 
@@ -191,10 +192,32 @@ class App(TextualApp):
             pass  # opening is best-effort
 
     async def _process_input(self, user_input: str):
-        """Process player input through the full pipeline."""
+        """Run one turn at a time.
+
+        Both Enter and an action selection reach this through call_later, so
+        without a guard a second press started a second turn while the first
+        was still streaming: two coroutines writing into the same pane, each
+        applying its own delta and saving over the other. A turn can take the
+        full llm_timeout, so this was easy to hit by accident.
+
+        The prompt is left untouched when a turn is rejected, so whatever the
+        player typed is still there to send again.
+        """
         if not user_input.strip():
             return
+        if self._turn_in_progress:
+            self._get_narrative().add_system_event(
+                "[dim italic]Still weaving the last turn — one moment.[/dim italic]"
+            )
+            return
+        self._turn_in_progress = True
+        try:
+            await self._run_input(user_input)
+        finally:
+            self._turn_in_progress = False
 
+    async def _run_input(self, user_input: str):
+        """Process player input through the full pipeline."""
         self._stop_query_timer()
         self._last_failed_input = None
 
