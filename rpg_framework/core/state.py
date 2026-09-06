@@ -16,6 +16,18 @@ class StateManager:
     def reset(self):
         self.state = GameState()
 
+    def _clamp_vitals(self):
+        """Pull current vitals back inside [0, max] after loading.
+
+        Older saves can hold a current value above its max — apply_delta
+        applies max_*_change before clamping, so a max decrease left the
+        current value stranded above the new ceiling.
+        """
+        char = self.state.character
+        char.health = max(0, min(char.max_health, char.health))
+        char.mana = max(0, min(char.max_mana, char.mana))
+        char.stamina = max(0, min(char.max_stamina, char.stamina))
+
     def _ensure_save_dir(self):
         self.SAVE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -31,6 +43,7 @@ class StateManager:
             raise FileNotFoundError(f"Save '{slot}' not found")
         data = json.loads(path.read_text())
         self.state = GameState.model_validate(data)
+        self._clamp_vitals()
         if not self.state.world.turns and self.state.world.narrative_history:
             self.state.world.turns = [
                 Turn(narrative=entry) for entry in self.state.world.narrative_history

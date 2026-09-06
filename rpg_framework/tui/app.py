@@ -1,5 +1,7 @@
 import json
 import time
+
+from pydantic import ValidationError
 from textual.app import App as TextualApp
 from textual.containers import Container
 from textual.widgets import Static
@@ -284,7 +286,7 @@ class App(TextualApp):
                 self._update_stats()
             except FileNotFoundError:
                 narrative.add_system_event(f"[dim italic]Save \"{slot}\" not found.[/dim italic]")
-            except (json.JSONDecodeError, OSError) as e:
+            except (json.JSONDecodeError, ValidationError, OSError) as e:
                 narrative.add_system_event(f"[bold red]Failed to load \"{slot}\": {e}[/bold red]")
             return
         elif stripped == "/stories":

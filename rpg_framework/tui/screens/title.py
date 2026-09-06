@@ -1,4 +1,8 @@
+import json
 from datetime import datetime
+
+from pydantic import ValidationError
+from rich.markup import escape
 
 from textual.screen import Screen
 from textual.widgets import Static, ListView, ListItem
@@ -141,15 +145,31 @@ class TitleScreen(Screen):
             self.app.state_manager.reset()
             self._start_game()
         elif item_type == "autosave":
-            self.app.current_slot = "autosave"
-            self.app.state_manager.load("autosave")
-            self._start_game()
+            self._load_and_start("autosave")
         elif item_type == "save" and data is not None:
-            self.app.current_slot = data
-            self.app.state_manager.load(data)
-            self._start_game()
+            self._load_and_start(data)
         elif item_type == "settings":
             self.app.push_screen(SettingsScreen())
+
+    def _load_and_start(self, slot: str):
+        """Open a save, or say why it could not be opened.
+
+        A save that fails to parse used to crash the app here — this screen
+        had no handler, so the traceback escaped before the game ever started.
+        """
+        try:
+            self.app.state_manager.load(slot)
+        except FileNotFoundError:
+            self._show_error(f"Save \"{slot}\" is gone.")
+            return
+        except (json.JSONDecodeError, ValidationError, OSError) as e:
+            self._show_error(f"Cannot open \"{slot}\": {type(e).__name__}")
+            return
+        self.app.current_slot = slot
+        self._start_game()
+
+    def _show_error(self, message: str):
+        self.query_one("#hint", Static).update(f"[bold red]{escape(message)}[/bold red]")
 
     def _start_game(self):
         narrative = self.app.query_one("#narrative")
