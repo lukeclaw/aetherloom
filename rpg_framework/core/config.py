@@ -45,6 +45,12 @@ class Settings(BaseModel):
     # Tried in order if `llm_model` is unavailable or rate limited. OpenRouter
     # only: other providers ignore the extra models in the payload.
     llm_fallback_models: list[str] = []
+    # OpenRouter's reasoning effort. "none" stops the model generating
+    # reasoning tokens at all, which is what this game wants: a turn of
+    # narration has no correct answer to converge on, so thinking buys
+    # latency and tokens and little else. "" omits the field entirely and
+    # leaves the model's own default alone.
+    llm_reasoning_effort: str = "none"
     llm_temperature: float = 0.9
     llm_max_tokens: int = 8192
     llm_timeout: int = 180

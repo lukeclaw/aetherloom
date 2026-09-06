@@ -78,6 +78,33 @@ for training, which matters if the story goes somewhere you would rather keep
 private. The paid tiers above are cheap enough that this is a genuine choice
 rather than a compromise.
 
+## Reasoning
+
+`llm_reasoning_effort` defaults to `"none"`, which asks OpenRouter to stop the
+model generating reasoning tokens at all. A turn of narration has no correct
+answer to converge on — a first-glance telling is as good as a reconsidered
+one — so thinking mostly buys latency and output tokens.
+
+| Value | Effect |
+|---|---|
+| `none` (default) | No reasoning tokens generated |
+| `minimal` / `low` / `medium` / `high` | Progressively more reasoning |
+| `""` (empty) | Field omitted; the model's own default applies |
+
+Set it in Settings under "Reasoning (OpenRouter)". It is sent only to
+OpenRouter — DeepSeek and MLX servers reject the unknown field.
+
+Two caveats. OpenRouter documents `effort` as supported by OpenAI and Grok
+models, with Gemini, Anthropic and some Qwen models taking a `max_tokens`
+budget instead, so `none` may not reach every model. And a few models reason
+unconditionally and cannot be turned off. If thinking blocks keep appearing
+with this set to `none`, that model is one of them — switch models rather
+than fighting the setting.
+
+Note `{"exclude": true}` is a different thing: it hides reasoning from the
+response while the model still generates it, so it costs the same time and
+tokens. This setting uses `effort`, not `exclude`.
+
 ## Fallback models
 
 `llm_fallback_models` in `config.json` is passed to OpenRouter as its `models`

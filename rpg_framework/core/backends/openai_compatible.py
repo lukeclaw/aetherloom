@@ -81,6 +81,10 @@ class OpenAICompatibleEngine:
         # limited it routes to the next entry instead of failing the turn.
         if self._is_openrouter and cfg.llm_fallback_models:
             payload["models"] = [cfg.llm_model, *cfg.llm_fallback_models]
+        # Only OpenRouter understands `reasoning`; DeepSeek and MLX servers
+        # reject unknown fields, so it is not sent to them.
+        if self._is_openrouter and cfg.llm_reasoning_effort:
+            payload["reasoning"] = {"effort": cfg.llm_reasoning_effort}
         return payload
 
     async def _raise_for_status(self, resp):

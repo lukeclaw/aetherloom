@@ -4,6 +4,10 @@ from textual.containers import Vertical, Horizontal
 
 from rpg_framework.core.backends import LLM_PROVIDER_PRESETS, LLM_MODEL_PRESETS
 
+# "none" stops reasoning being generated; the rest raise it. Leaving the
+# select empty omits the field and uses the model's own default.
+REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high")
+
 
 class SettingsScreen(Screen):
     """LLM provider configuration screen."""
@@ -82,6 +86,12 @@ class SettingsScreen(Screen):
             )
             yield Label("Temperature")
             yield Input(placeholder="0.0 – 2.0", id="temperature")
+            yield Label("Reasoning (OpenRouter)")
+            yield Select(
+                [(e, e) for e in REASONING_EFFORTS],
+                id="reasoning",
+                prompt="model default",
+            )
 
             yield Static("Lens Image Server (LAN)", id="lens-title")
             yield Label("Lens Base URL")
@@ -111,6 +121,8 @@ class SettingsScreen(Screen):
         if s.llm_model in model_presets:
             model_preset_select.value = s.llm_model
         self.query_one("#temperature", Input).value = str(s.llm_temperature)
+        if s.llm_reasoning_effort in REASONING_EFFORTS:
+            self.query_one("#reasoning", Select).value = s.llm_reasoning_effort
         self.query_one("#lens-url", Input).value = s.lens_base_url
         self.query_one("#lens-width", Input).value = str(s.lens_default_width)
         self.query_one("#lens-height", Input).value = str(s.lens_default_height)
@@ -162,6 +174,8 @@ class SettingsScreen(Screen):
                 s.llm_temperature = float(self.query_one("#temperature", Input).value)
             except ValueError:
                 pass
+            reasoning = self.query_one("#reasoning", Select).value
+            s.llm_reasoning_effort = reasoning if reasoning in REASONING_EFFORTS else ""
             s.lens_base_url = self.query_one("#lens-url", Input).value
             try:
                 s.lens_default_width = int(self.query_one("#lens-width", Input).value)
