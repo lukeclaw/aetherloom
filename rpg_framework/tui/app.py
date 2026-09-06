@@ -249,6 +249,7 @@ class App(TextualApp):
             narrative.add_system_event("  [bold]/name[/bold] [dim]— rename your character[/dim]")
             narrative.add_system_event("  [bold]/save [slot][/bold] [dim]— save current story[/dim]")
             narrative.add_system_event("  [bold]/load [slot][/bold] [dim]— load a saved story[/dim]")
+            narrative.add_system_event("  [bold]/inventory[/bold] [dim]— list what you are carrying[/dim]")
             narrative.add_system_event("  [bold]/stories[/bold] [dim]— list saved stories[/dim]")
             narrative.add_system_event("  [bold]/delete [slot][/bold] [dim]— delete a save[/dim]")
             narrative.add_system_event("  [bold]/new[/bold] [dim]— start a new story[/dim]")
@@ -323,6 +324,22 @@ class App(TextualApp):
                     narrative.add_system_event(f"{marker} {escape(slot)}  ({mtime.strftime('%b %d %H:%M')})")
             else:
                 narrative.add_system_event("[dim]No saved stories yet.[/dim]")
+            return
+        elif stripped == "/inventory":
+            items = self.state_manager.get_state().character.inventory
+            if items:
+                narrative.add_system_event("[bold]Carrying:[/bold]")
+                for item in items:
+                    label = escape(item.name)
+                    if item.quantity > 1:
+                        label += f" x{item.quantity}"
+                    if item.equipped:
+                        label += " [dim](equipped)[/dim]"
+                    if item.description:
+                        label += f" [dim]— {escape(item.description)}[/dim]"
+                    narrative.add_system_event(f"  {label}")
+            else:
+                narrative.add_system_event("[dim]You are carrying nothing.[/dim]")
             return
         elif stripped.startswith("/delete"):
             slot = stripped[len("/delete"):].strip()

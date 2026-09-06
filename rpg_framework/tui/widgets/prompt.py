@@ -5,6 +5,7 @@ from textual.widgets import Input
 COMMANDS = [
     "/equipment",
     "/skills",
+    "/inventory",
     "/difficulty",
     "/playstyle",
     "/name",
