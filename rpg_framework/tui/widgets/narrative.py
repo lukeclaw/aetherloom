@@ -17,8 +17,17 @@ class NarrativePane(RichLog):
     so they are responsible for escaping whatever they interpolate.
     """
 
+    # RichLog defaults min_width to 78 and write() ends with
+    # `render_width = max(render_width, self.min_width)`, which undoes the
+    # shrink-to-fit it just did. The pane is 70% of the screen, so on anything
+    # under ~112 columns lines were laid out at 78 and the overflow was cut
+    # off mid-sentence with no wrap and no way to reach it. Keep a small floor
+    # so a very narrow terminal still gets sane output.
+    MIN_RENDER_WIDTH = 20
+
     def __init__(self, **kwargs):
-        super().__init__(markup=True, wrap=True, **kwargs)
+        super().__init__(markup=True, wrap=True,
+                         min_width=self.MIN_RENDER_WIDTH, **kwargs)
         self._init_message_shown = False
         self._narrative_buffer = ""
         self._thinking_buffer = ""
