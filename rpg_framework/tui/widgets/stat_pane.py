@@ -1,3 +1,4 @@
+from rich.markup import escape
 from textual.widget import Widget
 
 from rpg_framework.core.schema import GameState
@@ -23,7 +24,7 @@ class StatPane(Widget):
         world = self._state.world
 
         lines = [
-            f"[bold]{char.name}[/bold] • Lv.{char.level}",
+            f"[bold]{escape(char.name)}[/bold] • Lv.{char.level}",
             "",
             "━ Vitals ━",
             f"  ❤️  {char.health:3d}/{char.max_health} HP",
@@ -36,35 +37,35 @@ class StatPane(Widget):
         if char.equipment:
             lines.extend([
                 "━ Equipment ━",
-                *[f"  {e.slot}: {e.name}" for e in char.equipment],
+                *[f"  {escape(e.slot)}: {escape(e.name)}" for e in char.equipment],
                 "",
             ])
 
         if char.skills:
             lines.extend([
                 "━ Skills ━",
-                *[f"  {s.name} (Lvl.{s.level})" for s in char.skills],
+                *[f"  {escape(s.name)} (Lvl.{s.level})" for s in char.skills],
                 "",
             ])
 
         if char.status_effects:
             lines.extend([
                 "━ Status ━",
-                *[f"  {se.name}" for se in char.status_effects],
+                *[f"  {escape(se.name)}" for se in char.status_effects],
                 "",
             ])
 
         if world.current_quest:
             lines.extend([
                 "━ Quest ━",
-                f"  {world.current_quest.title}",
-                f"  {world.current_quest.objective}",
+                f"  {escape(world.current_quest.title)}",
+                f"  {escape(world.current_quest.objective)}",
                 "",
             ])
 
         lines.extend([
             "━ Location ━",
-            f"  {world.current_location}",
+            f"  {escape(world.current_location)}",
         ])
 
         return "\n".join(lines)

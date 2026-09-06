@@ -2,6 +2,7 @@ import json
 import time
 
 from pydantic import ValidationError
+from rich.markup import escape
 from textual.app import App as TextualApp
 from textual.containers import Container
 from textual.widgets import Static
@@ -154,35 +155,35 @@ class App(TextualApp):
             prompt = prompt[:497] + "..."
 
         self._start_query_timer("Generating image via Lens...")
-        narrative.add_system_event(f"[dim]Showing: {prompt[:120]}{'...' if len(prompt) > 120 else ''}[/dim]")
+        narrative.add_system_event(f"[dim]Showing: {escape(prompt[:120])}{'...' if len(prompt) > 120 else ''}[/dim]")
 
         try:
             image_bytes = await self.lens_backend.generate(prompt)
         except ConnectionError:
             self._stop_query_timer()
-            narrative.add_system_event(f"[bold red]Lens model not loaded on server at {self.settings.lens_base_url}[/bold red]")
+            narrative.add_system_event(f"[bold red]Lens model not loaded on server at {escape(self.settings.lens_base_url)}[/bold red]")
             narrative.add_system_event("[dim italic]Wait for the server to finish loading or check the URL in Settings.[/dim italic]")
             return
         except ValueError as e:
             self._stop_query_timer()
-            narrative.add_system_event(f"[bold red]Lens server error: {e}[/bold red]")
+            narrative.add_system_event(f"[bold red]Lens server error: {escape(str(e))}[/bold red]")
             return
         except Exception as e:
             self._stop_query_timer()
-            narrative.add_system_event(f"[bold red]Cannot reach Lens server at {self.settings.lens_base_url}[/bold red]")
-            narrative.add_system_event(f"[dim italic]{e}[/dim italic]")
+            narrative.add_system_event(f"[bold red]Cannot reach Lens server at {escape(self.settings.lens_base_url)}[/bold red]")
+            narrative.add_system_event(f"[dim italic]{escape(str(e))}[/dim italic]")
             return
 
         try:
             path = self.lens_backend.save_image(image_bytes, prompt)
         except OSError as e:
             self._stop_query_timer()
-            narrative.add_system_event(f"[bold red]Failed to save image: {e}[/bold red]")
+            narrative.add_system_event(f"[bold red]Failed to save image: {escape(str(e))}[/bold red]")
             return
 
         self._stop_query_timer()
         self._set_status(self.STATUS_IDLE)
-        narrative.add_system_event(f"[dim]Image saved: {path}[/dim]")
+        narrative.add_system_event(f"[dim]Image saved: {escape(str(path))}[/dim]")
 
         # Open the image on macOS
         import subprocess
@@ -223,7 +224,7 @@ class App(TextualApp):
 
         narrative = self._get_narrative()
         prompt = self._get_prompt()
-        narrative.write(f"[bold]> {user_input}[/bold]")
+        narrative.add_player_input(user_input)
         prompt.value = ""
 
         stripped = user_input.strip()
@@ -289,12 +290,12 @@ class App(TextualApp):
             try:
                 if slot:
                     self.state_manager.save(slot)
-                    narrative.add_system_event(f"[dim]Saved as \"{slot}\"[/dim]")
+                    narrative.add_system_event(f"[dim]Saved as \"{escape(slot)}\"[/dim]")
                 else:
                     self.state_manager.save(self.current_slot)
-                    narrative.add_system_event(f"[dim]Saved (\"{self.current_slot}\")[/dim]")
+                    narrative.add_system_event(f"[dim]Saved (\"{escape(self.current_slot)}\")[/dim]")
             except (OSError, PermissionError) as e:
-                narrative.add_system_event(f"[bold red]Save failed: {e}[/bold red]")
+                narrative.add_system_event(f"[bold red]Save failed: {escape(str(e))}[/bold red]")
             return
         elif stripped.startswith("/load"):
             slot = stripped[len("/load"):].strip()
@@ -305,12 +306,12 @@ class App(TextualApp):
                 narrative.replay_history(state)
                 if state.world.last_actions:
                     self._get_actions().set_actions(state.world.last_actions)
-                narrative.add_system_event(f"[dim]Loaded \"{slot}\" — continuing[/dim]")
+                narrative.add_system_event(f"[dim]Loaded \"{escape(slot)}\" — continuing[/dim]")
                 self._update_stats()
             except FileNotFoundError:
-                narrative.add_system_event(f"[dim italic]Save \"{slot}\" not found.[/dim italic]")
+                narrative.add_system_event(f"[dim italic]Save \"{escape(slot)}\" not found.[/dim italic]")
             except (json.JSONDecodeError, ValidationError, OSError) as e:
-                narrative.add_system_event(f"[bold red]Failed to load \"{slot}\": {e}[/bold red]")
+                narrative.add_system_event(f"[bold red]Failed to load \"{escape(slot)}\": {escape(str(e))}[/bold red]")
             return
         elif stripped == "/stories":
             saves = self.state_manager.list_saves()
@@ -318,7 +319,7 @@ class App(TextualApp):
                 narrative.add_system_event("[bold]Saved stories:[/bold]")
                 for slot, mtime in saves:
                     marker = "  \u25b6" if slot == self.current_slot else "   "
-                    narrative.add_system_event(f"{marker} {slot}  ({mtime.strftime('%b %d %H:%M')})")
+                    narrative.add_system_event(f"{marker} {escape(slot)}  ({mtime.strftime('%b %d %H:%M')})")
             else:
                 narrative.add_system_event("[dim]No saved stories yet.[/dim]")
             return
@@ -326,9 +327,9 @@ class App(TextualApp):
             slot = stripped[len("/delete"):].strip()
             try:
                 self.state_manager.delete_save(slot)
-                narrative.add_system_event(f"[dim]Deleted \"{slot}\"[/dim]")
+                narrative.add_system_event(f"[dim]Deleted \"{escape(slot)}\"[/dim]")
             except OSError as e:
-                narrative.add_system_event(f"[bold red]Failed to delete \"{slot}\": {e}[/bold red]")
+                narrative.add_system_event(f"[bold red]Failed to delete \"{escape(slot)}\": {escape(str(e))}[/bold red]")
             return
         elif stripped == "/new":
             self.current_slot = "autosave"
@@ -340,7 +341,7 @@ class App(TextualApp):
             return
         elif stripped.startswith("/") and not is_ask:
             command_name = stripped.split()[0]
-            narrative.add_system_event(f"[dim italic]Unknown command: {command_name}. Type /help for available commands.[/dim italic]")
+            narrative.add_system_event(f"[dim italic]Unknown command: {escape(command_name)}. Type /help for available commands.[/dim italic]")
             return
         elif not is_ask:
             try:
@@ -397,7 +398,7 @@ class App(TextualApp):
                 narrative._thinking_buffer = ""
                 narrative._narrative_buffer = ""
                 self._current_query_message = f"Retrying in {event['retry']['delay']}s..."
-                narrative.add_system_event(f"[dim italic]{event['retry'].get('error', 'Connection failed')} — retrying in {event['retry']['delay']}s...[/dim italic]")
+                narrative.add_system_event(f"[dim italic]{escape(str(event['retry'].get('error', 'Connection failed')))} — retrying in {event['retry']['delay']}s...[/dim italic]")
             elif "error" in event:
                 error_occurred = True
                 current_turn.thinking = thinking_buffer
@@ -405,10 +406,10 @@ class App(TextualApp):
                 self._stop_query_timer()
                 self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
                 narrative.add_system_event(f"[bold red]LLM turn failed after {elapsed:.1f}s.[/bold red]")
-                narrative.add_system_event(f"[red]{event['error']}[/red]")
+                narrative.add_system_event(f"[red]{escape(str(event['error']))}[/red]")
                 narrative.add_system_event("[dim italic]Autosave not modified — your progress is preserved. Select Retry or type a new command.[/dim italic]")
                 if thinking_buffer:
-                    narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
+                    narrative.add_system_event(f"[dim]Partial thought: {escape(thinking_buffer)}[/dim]")
                 self._last_failed_input = stripped
                 self._get_actions().set_actions(["\u21bb Retry connection"])
 

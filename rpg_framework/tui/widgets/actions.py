@@ -1,3 +1,4 @@
+from rich.markup import escape
 from textual.widgets import Static
 from textual.message import Message
 from textual.events import Key
@@ -30,10 +31,11 @@ class ActionsPane(Static):
             return
         lines = []
         for i, action in enumerate(self.actions):
+            label = escape(action)
             if i == self.highlighted_index:
-                lines.append(f"[reverse]  \u25b8 {action}[/reverse]")
+                lines.append(f"[reverse]  \u25b8 {label}[/reverse]")
             else:
-                lines.append(f"    {action}")
+                lines.append(f"    {label}")
         lines.append("")
         lines.append("[dim]  \u2191/\u2193 navigate \u00b7 Enter select[/dim]")
         self.update("\n".join(lines))
