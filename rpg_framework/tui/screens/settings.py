@@ -102,6 +102,8 @@ class SettingsScreen(Screen):
                 id="reasoning",
                 prompt="model default",
             )
+            yield Label("Reasoning budget (0 = use the level above)")
+            yield Input(placeholder="0", id="reasoning-max-tokens")
 
             yield Static("Lens Image Server (LAN)", id="lens-title")
             yield Label("Lens Base URL")
@@ -135,6 +137,7 @@ class SettingsScreen(Screen):
             self.query_one("#reasoning", Select).value = s.llm_reasoning_effort
         if s.prompt_profile in PROMPT_PROFILES:
             self.query_one("#prompt-profile", Select).value = s.prompt_profile
+        self.query_one("#reasoning-max-tokens", Input).value = str(s.llm_reasoning_max_tokens)
         self.query_one("#lens-url", Input).value = s.lens_base_url
         self.query_one("#lens-width", Input).value = str(s.lens_default_width)
         self.query_one("#lens-height", Input).value = str(s.lens_default_height)
@@ -191,6 +194,11 @@ class SettingsScreen(Screen):
                 s.prompt_profile = profile
             reasoning = self.query_one("#reasoning", Select).value
             s.llm_reasoning_effort = reasoning if reasoning in REASONING_EFFORTS else ""
+            try:
+                s.llm_reasoning_max_tokens = max(
+                    0, int(self.query_one("#reasoning-max-tokens", Input).value))
+            except ValueError:
+                pass
             s.lens_base_url = self.query_one("#lens-url", Input).value
             try:
                 s.lens_default_width = int(self.query_one("#lens-width", Input).value)

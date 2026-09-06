@@ -82,9 +82,14 @@ class OpenAICompatibleEngine:
         if self._is_openrouter and cfg.llm_fallback_models:
             payload["models"] = [cfg.llm_model, *cfg.llm_fallback_models]
         # Only OpenRouter understands `reasoning`; DeepSeek and MLX servers
-        # reject unknown fields, so it is not sent to them.
-        if self._is_openrouter and cfg.llm_reasoning_effort:
-            payload["reasoning"] = {"effort": cfg.llm_reasoning_effort}
+        # reject unknown fields, so it is not sent to them. A budget wins over
+        # an effort level, because the endpoints that take one tend not to
+        # take the other.
+        if self._is_openrouter:
+            if cfg.llm_reasoning_max_tokens > 0:
+                payload["reasoning"] = {"max_tokens": cfg.llm_reasoning_max_tokens}
+            elif cfg.llm_reasoning_effort:
+                payload["reasoning"] = {"effort": cfg.llm_reasoning_effort}
         return payload
 
     async def _raise_for_status(self, resp):

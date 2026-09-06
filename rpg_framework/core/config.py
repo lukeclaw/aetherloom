@@ -51,6 +51,12 @@ class Settings(BaseModel):
     # latency and tokens and little else. "" omits the field entirely and
     # leaves the model's own default alone.
     llm_reasoning_effort: str = "none"
+    # A token budget for reasoning, used instead of `effort` when > 0. Some
+    # endpoints take one and not the other — z-ai/glm-5.3-flash rejects
+    # effort "none" outright with "Reasoning is mandatory for this endpoint
+    # and cannot be disabled", so a small budget is the only way to hold its
+    # thinking down.
+    llm_reasoning_max_tokens: int = 0
 
     # "lean" for capable hosted models, "full" for small local ones that need
     # the contract spelled out. See docs/prompts.md.
