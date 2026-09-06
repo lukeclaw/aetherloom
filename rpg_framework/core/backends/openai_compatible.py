@@ -20,6 +20,11 @@ PERMANENT_STATUSES = {400, 401, 402, 403, 404}
 class OpenAICompatibleEngine:
     """Generic LLM backend for OpenAI-compatible chat-completions APIs.
 
+    Story text is emitted as it streams. Only genuine reasoning tokens
+    (`reasoning` / `reasoning_content`) are reported as "thinking" — the
+    atmospheric lead-in used to be dimmed as thinking, but the prompt asks
+    for it as in-world prose, so it belongs in the narrative.
+
     Works with any server exposing a `/chat/completions` SSE streaming
     endpoint compatible with the OpenAI API shape, including OpenRouter,
     local MLX servers, DeepSeek, and other OpenAI-compatible providers.
@@ -120,6 +125,9 @@ class OpenAICompatibleEngine:
         full_text = ""
         buffer = ""
         served_by = ""
+        emitted = 0        # how much of the prose has already been sent
+        delim_pos = -1
+        delim = cfg.narrative_delimiter
         timeout = aiohttp.ClientTimeout(total=cfg.llm_timeout)
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(url, json=payload, headers=headers) as resp:
@@ -165,40 +173,52 @@ class OpenAICompatibleEngine:
                                 yield {"thinking": reasoning}
                             if content:
                                 full_text += content
+                                # Emit the prose as it arrives. Everything
+                                # before the delimiter is story text; the JSON
+                                # after it is state, and is never shown.
+                                if delim_pos < 0:
+                                    delim_pos = full_text.find(delim)
+                                if delim_pos >= 0:
+                                    safe_end = delim_pos
+                                else:
+                                    # Hold back the tail in case it is the
+                                    # start of a delimiter split across chunks.
+                                    safe_end = max(emitted, len(full_text) - (len(delim) - 1))
+                                if safe_end > emitted:
+                                    yield {"narrative": full_text[emitted:safe_end]}
+                                    emitted = safe_end
                 finally:
                     self._current_response = None
 
-        delim_pos = full_text.rfind(cfg.narrative_delimiter)
+        if delim_pos < 0:
+            delim_pos = full_text.rfind(delim)
+
         if delim_pos >= 0:
-            thinking_text = full_text[:delim_pos].strip()
-            json_source = full_text[delim_pos + len(cfg.narrative_delimiter):]
+            prose = full_text[:delim_pos]
+            json_source = full_text[delim_pos + len(delim):]
         else:
-            thinking_text = full_text.strip()
+            # No delimiter: treat the whole reply as prose and still try to
+            # find a JSON object in it.
+            prose = full_text
             json_source = full_text
 
+        # Flush whatever the hold-back kept from the last chunk.
+        if len(prose) > emitted:
+            yield {"narrative": prose[emitted:]}
+            emitted = len(prose)
+
         json_data = self._extract_json(json_source)
-        narrative_text = json_data.get("narrative", "")
-
-        # The prompt asks the model to write the narrative as part of its
-        # pre-JSON text, then repeat it verbatim in the JSON "narrative"
-        # field. Strip that duplicate from the displayed reasoning so the
-        # narrative isn't shown twice.
-        if narrative_text and narrative_text in thinking_text:
-            thinking_text = thinking_text[:thinking_text.index(narrative_text)].strip()
-        elif not narrative_text and "\n\n" in thinking_text:
-            # The model omitted the JSON "narrative" field. Fall back to
-            # splitting the pre-JSON text into a lead-in (first paragraph)
-            # and the narrative (the rest).
-            lead_in, narrative_text = thinking_text.split("\n\n", 1)
-            thinking_text = lead_in.strip()
-            narrative_text = narrative_text.strip()
-            json_data["narrative"] = narrative_text
-
-        if thinking_text:
-            for i in range(0, len(thinking_text), cfg.narrative_chunk_size):
-                yield {"thinking": thinking_text[i:i + cfg.narrative_chunk_size]}
+        narrative_text = prose.strip()
 
         if narrative_text:
+            # What was streamed is the record, so replaying a save shows the
+            # same text the player watched arrive. The model is asked to repeat
+            # the narrative inside the JSON; that copy is redundant here.
+            json_data["narrative"] = narrative_text
+        else:
+            # Nothing streamed — the model skipped the prose section and only
+            # returned JSON. Fall back to its narrative field.
+            narrative_text = json_data.get("narrative", "")
             for i in range(0, len(narrative_text), cfg.narrative_chunk_size):
                 yield {"narrative": narrative_text[i:i + cfg.narrative_chunk_size]}
 
