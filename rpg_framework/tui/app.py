@@ -410,7 +410,9 @@ class App(TextualApp):
             return
         elif not is_ask:
             try:
-                compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
+                compiled = self.compiler.compile(
+                    self.state_manager.get_state(), user_input,
+                    self.settings.prompt_profile)
             except KeyError:
                 narrative.add_system_event("[dim italic]Prompt template error. Try again later.[/dim italic]")
                 return

@@ -72,12 +72,13 @@ Providers are presets over the same engine: `openrouter` (default), `mlx`,
 `deepseek`, `custom`. Keys resolve config → env var → macOS keychain via
 `Settings.resolved_api_key()`.
 
-> **Do not assume the providers are at parity.** Only the `mlx` and `deepseek`
-> paths have played real turns. The OpenRouter path has been exercised for its
-> failure modes only — no successful turn has ever run through it, so its
-> streaming, reasoning-token, and prompt-format behavior is unverified. See
-> [openrouter.md](openrouter.md#verification-status) before building on it or
-> reporting it as working.
+OpenRouter has played real turns on `minimax/minimax-m3`, holding the
+two-part prompt contract 3/3 (see
+[openrouter.md](openrouter.md#verification-status)). Streaming against a live
+OpenRouter response, the reasoning-effort setting and the `lean` prompt
+profile are still unconfirmed in practice — check
+`rpg_framework/check_prompt.py` against the debug log before claiming any of
+them work.
 
 ### `core/service.py`
 **`GameService`** — wraps `LLMBackend.generate()` with a retry loop. Yields

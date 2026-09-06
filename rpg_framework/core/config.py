@@ -51,6 +51,10 @@ class Settings(BaseModel):
     # latency and tokens and little else. "" omits the field entirely and
     # leaves the model's own default alone.
     llm_reasoning_effort: str = "none"
+
+    # "lean" for capable hosted models, "full" for small local ones that need
+    # the contract spelled out. See docs/prompts.md.
+    prompt_profile: str = "lean"
     llm_temperature: float = 0.9
     llm_max_tokens: int = 8192
     llm_timeout: int = 180

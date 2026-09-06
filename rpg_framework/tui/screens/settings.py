@@ -8,6 +8,10 @@ from rpg_framework.core.backends import LLM_PROVIDER_PRESETS, LLM_MODEL_PRESETS
 # select empty omits the field and uses the model's own default.
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high")
 
+# "lean" states the contract once; "full" spells out every field and adds a
+# worked example, for small local models that need it.
+PROMPT_PROFILES = ("lean", "full")
+
 
 class SettingsScreen(Screen):
     """LLM provider configuration screen."""
@@ -86,6 +90,12 @@ class SettingsScreen(Screen):
             )
             yield Label("Temperature")
             yield Input(placeholder="0.0 – 2.0", id="temperature")
+            yield Label("Prompt profile")
+            yield Select(
+                [(p, p) for p in PROMPT_PROFILES],
+                id="prompt-profile",
+                prompt="lean",
+            )
             yield Label("Reasoning (OpenRouter)")
             yield Select(
                 [(e, e) for e in REASONING_EFFORTS],
@@ -123,6 +133,8 @@ class SettingsScreen(Screen):
         self.query_one("#temperature", Input).value = str(s.llm_temperature)
         if s.llm_reasoning_effort in REASONING_EFFORTS:
             self.query_one("#reasoning", Select).value = s.llm_reasoning_effort
+        if s.prompt_profile in PROMPT_PROFILES:
+            self.query_one("#prompt-profile", Select).value = s.prompt_profile
         self.query_one("#lens-url", Input).value = s.lens_base_url
         self.query_one("#lens-width", Input).value = str(s.lens_default_width)
         self.query_one("#lens-height", Input).value = str(s.lens_default_height)
@@ -174,6 +186,9 @@ class SettingsScreen(Screen):
                 s.llm_temperature = float(self.query_one("#temperature", Input).value)
             except ValueError:
                 pass
+            profile = self.query_one("#prompt-profile", Select).value
+            if profile in PROMPT_PROFILES:
+                s.prompt_profile = profile
             reasoning = self.query_one("#reasoning", Select).value
             s.llm_reasoning_effort = reasoning if reasoning in REASONING_EFFORTS else ""
             s.lens_base_url = self.query_one("#lens-url", Input).value

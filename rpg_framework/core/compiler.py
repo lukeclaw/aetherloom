@@ -137,7 +137,14 @@ class PromptCompiler:
         lines.append("=========================")
         return "\n".join(lines)
 
-    def compile(self, state: GameState, user_input: str) -> str:
+    # "full" spells out every field and includes a worked example, which small
+    # local models need to hold the two-part contract. "lean" states the same
+    # contract once and trusts the model, and drops the instruction to repeat
+    # the narrative inside the JSON — the engine records what it streamed, so
+    # that copy was duplicated output.
+    MAIN_TEMPLATES = {"full": "main", "lean": "main_lean"}
+
+    def compile(self, state: GameState, user_input: str, profile: str = "full") -> str:
         encounter_context = (
             f"Active Encounter: {state.world.active_encounter}"
             if state.world.active_encounter
@@ -155,7 +162,8 @@ class PromptCompiler:
                 f"Setting hint: {random.choice(FIRST_TURN_HINTS)}"
             )
 
-        system_prompt = self._template("main").format(
+        template = self.MAIN_TEMPLATES.get(profile, "main")
+        system_prompt = self._template(template).format(
             first_turn_note=first_turn_note,
             turn_count=state.world.turn_count,
             story_so_far=self._fmt_story_so_far(state),

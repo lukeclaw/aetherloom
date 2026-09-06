@@ -6,32 +6,35 @@ including several that cost nothing.
 
 ## Verification status
 
-**As of 2026-09-05, no OpenRouter turn has been played end to end.** Treat
-feature parity with the MLX and DeepSeek paths as unproven until someone does.
+**OpenRouter works.** `minimax/minimax-m3` has played real turns, checked with
+`rpg_framework/check_prompt.py` against the debug log:
 
-Verified against live OpenRouter responses:
+    3 turns
+      delimiter exactly once : 3/3
+      JSON object parsed     : 3/3
+      returned actions       : 3/3
+      last model             : requested=minimax/minimax-m3 served=minimax/minimax-m3
 
-- a bad key returns `401 from <model>: User not found.` after a single attempt
-- a missing key fails before any network call, naming all three key locations
-- error bodies are parsed for their message rather than surfacing a bare status
+So the two-part `---JSON---` contract — the thing most likely to break on a
+model the prompt was not tuned against — holds on this model. The key facts
+ledger also fired on all three turns, which had never been observed before.
 
-Not exercised at all:
+Still unverified in practice:
 
-- **Prompt-format compliance**, the likeliest thing to break. `main.txt` asks for
-  a two-part reply split by exactly one `---JSON---` line, with the narrative
-  repeated verbatim inside the JSON. DeepSeek complies; nothing says a MiniMax,
-  GLM, or Gemma model will. `_extract_json` and the missing-`narrative` fallback
-  in `openai_compatible.py` have never run against these models' output.
-- Streaming: OpenRouter's SSE framing, including `: OPENROUTER PROCESSING`
-  keepalive comments, and the `reasoning` delta key that feeds the thinking pane.
-- The `models` fallback array actually routing to a second model.
-- The mid-stream `{"error": ...}` shape inside a 200 response — handled from the
-  documented shape, never seen in practice here.
+- **Streaming against a live OpenRouter response.** The incremental emit is
+  verified against a local SSE server (first narrative event at 0.00s of a
+  1.44s stream, no delimiter or JSON leaked), but not yet against the real API.
+- **`reasoning: {"effort": "none"}`** actually suppressing reasoning on
+  minimax-m3.
+- **The `lean` prompt profile**, which is now the default. See
+  [prompts.md](prompts.md) — if turns stop producing state changes, switch to
+  `full` and re-run the checker.
+- **The `models` fallback array** routing to a second model.
 - 429 handling on a rate-limited `:free` model.
 
-If a turn comes back with an empty narrative or no state change, read
-`~/.aetherloom_debug.log` first: `[RAW LLM OUTPUT]` shows whether the model
-honored the format, and `[EXTRACTED JSON]` shows what survived parsing.
+Error handling was verified separately against live responses: a bad key
+returns `401 from <model>: User not found.` after a single attempt, and a
+missing key fails before any network call.
 
 ## Setting the key
 

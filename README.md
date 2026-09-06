@@ -4,9 +4,10 @@ Aetherloom is a terminal-based (TUI) roleplaying game narrated by an LLM that in
 
 It talks to any OpenAI-compatible endpoint. The default is [OpenRouter](docs/openrouter.md), which reaches a wide range of models — several of them free — through one key. A local MLX server still works if you prefer to keep everything on your own hardware; the trade is creative range for privacy.
 
-> **The OpenRouter path is new and unproven.** Its failure modes are tested; no
-> successful turn has run through it yet, so do not assume it behaves like the
-> MLX and DeepSeek paths. See [docs/openrouter.md](docs/openrouter.md#verification-status).
+> OpenRouter is verified on `minimax/minimax-m3`. A few newer pieces — live
+> streaming, the reasoning-effort setting and the `lean` prompt profile — are
+> not yet confirmed against the real API. See
+> [docs/openrouter.md](docs/openrouter.md#verification-status).
 
 ![Aetherloom screenshot placeholder]
 
