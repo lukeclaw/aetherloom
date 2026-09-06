@@ -14,6 +14,8 @@ COMMANDS = [
     "/stories",
     "/delete",
     "/new",
+    "/reroll",
+    "/undo",
     "/ask",
     "/showme",
     "/help",

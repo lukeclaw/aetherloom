@@ -45,8 +45,16 @@ Pydantic models for the entire game domain:
 
 ### `core/state.py`
 **`StateManager`** — holds the single `GameState` instance. `apply_delta()`
-mutates state in place with clamping. `save()`/`load()` serializes to
-`~/.aetherloom/saves/{slot}.json`.
+mutates state in place with clamping; its `record_turn` flag is False for
+/ask and the config commands, which must not advance `turn_count` or append
+to `narrative_history`. `save()`/`load()` serializes to
+`~/.aetherloom/saves/{slot}.json`, and `load()` clamps vitals back into range.
+
+`checkpoint()`/`rollback()` back /undo and /reroll. A checkpoint is a deep
+copy of `GameState` plus the input that produced the turn, taken before the
+turn's `Turn` is appended so a failed turn's placeholder rolls back too.
+Capped at `HISTORY_LIMIT` and held in memory only — undo does not survive a
+reload.
 
 ### `core/compiler.py`
 **`PromptCompiler`** — loads system prompt templates from

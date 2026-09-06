@@ -10,11 +10,42 @@ class StateManager:
 
     SAVE_DIR = Path.home() / ".aetherloom" / "saves"
 
+    # How many turns can be taken back. Checkpoints are in memory only and do
+    # not survive a reload, so this is a session-length undo, not a save
+    # history.
+    HISTORY_LIMIT = 10
+
     def __init__(self):
         self.state = GameState()
+        self._history: list[tuple[GameState, str]] = []
 
     def reset(self):
         self.state = GameState()
+        self._history = []
+
+    def checkpoint(self, user_input: str):
+        """Record the state from before a turn, so it can be taken back.
+
+        Call this before the turn's Turn object is appended and before its
+        delta is applied, so rolling back also removes the placeholder a
+        failed turn would leave behind.
+        """
+        self._history.append((self.state.model_copy(deep=True), user_input))
+        del self._history[:-self.HISTORY_LIMIT]
+
+    def can_rollback(self) -> bool:
+        return bool(self._history)
+
+    def rollback(self) -> str | None:
+        """Restore the state from before the last checkpoint.
+
+        Returns the input that produced the discarded turn, or None when there
+        is nothing left to take back.
+        """
+        if not self._history:
+            return None
+        self.state, user_input = self._history.pop()
+        return user_input
 
     def _clamp_vitals(self):
         """Pull current vitals back inside [0, max] after loading.

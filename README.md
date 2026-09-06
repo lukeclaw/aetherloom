@@ -18,6 +18,7 @@ It talks to any OpenAI-compatible endpoint. The default is [OpenRouter](docs/ope
 - **Thinking/reasoning display** — When the LLM "thinks" about your action (e.g., deeper reasoning tokens), that thinking is shown in the narrative log.
 - **Earthy terminal UI** — Clean, off-white/sepia color scheme. No harsh neon greens.
 - **Cancellable** — `Ctrl+Q` quits immediately, even during LLM generation.
+- **Take back a turn** — `/undo` reverts the last turn, `/reroll` reverts it and plays the same input again for a different telling. Up to 10 turns back, within a session.
 - **Pick your model** — OpenRouter, DeepSeek, or a local MLX server, switchable from the Settings screen without restarting. Fall back automatically when a free model is rate limited.
 
 ## Requirements

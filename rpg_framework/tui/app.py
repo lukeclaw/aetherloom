@@ -99,6 +99,13 @@ class App(TextualApp):
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
 
+    def _redraw_after_rollback(self):
+        """Rebuild the log, stats and actions after the state moved backwards."""
+        state = self.state_manager.get_state()
+        self._get_narrative().replay_history(state)
+        self._get_actions().set_actions(state.world.last_actions)
+        self._update_stats()
+
     def _reconfigure_engine(self):
         self.engine.cancel()
         self.engine = create_llm_backend(self.settings)
@@ -253,6 +260,8 @@ class App(TextualApp):
             narrative.add_system_event("  [bold]/stories[/bold] [dim]— list saved stories[/dim]")
             narrative.add_system_event("  [bold]/delete [slot][/bold] [dim]— delete a save[/dim]")
             narrative.add_system_event("  [bold]/new[/bold] [dim]— start a new story[/dim]")
+            narrative.add_system_event("  [bold]/reroll[/bold] [dim]— take back the last turn and play it again[/dim]")
+            narrative.add_system_event("  [bold]/undo[/bold] [dim]— take back the last turn[/dim]")
             narrative.add_system_event("  [bold]/ask [question][/bold] [dim]— ask about your surroundings[/dim]")
             narrative.add_system_event("  [bold]/showme [description][/bold] [dim]— visualize the scene via Lens[/dim]")
             narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
@@ -375,6 +384,26 @@ class App(TextualApp):
             self._update_stats()
             narrative.add_system_event("[dim]Started a new story — autosave will overwrite on each turn.[/dim]")
             return
+        elif stripped == "/undo":
+            taken_back = self.state_manager.rollback()
+            if taken_back is None:
+                narrative.add_system_event(
+                    "[dim italic]Nothing to undo — no turn recorded this session.[/dim italic]")
+                return
+            self._redraw_after_rollback()
+            narrative.add_system_event(f"[dim]Took back: {escape(taken_back)}[/dim]")
+            self.state_manager.save(self.current_slot)
+            return
+        elif stripped == "/reroll":
+            taken_back = self.state_manager.rollback()
+            if taken_back is None:
+                narrative.add_system_event(
+                    "[dim italic]Nothing to reroll — no turn recorded this session.[/dim italic]")
+                return
+            self._redraw_after_rollback()
+            narrative.add_system_event(f"[dim]Rerolling: {escape(taken_back)}[/dim]")
+            await self._run_input(taken_back)
+            return
         elif stripped.startswith("/") and not is_ask:
             command_name = stripped.split()[0]
             narrative.add_system_event(f"[dim italic]Unknown command: {escape(command_name)}. Type /help for available commands.[/dim italic]")
@@ -405,6 +434,7 @@ class App(TextualApp):
         current_turn = Turn(user_input=stripped)
         is_story_turn = not is_ask and not no_phrase
         if is_story_turn:
+            self.state_manager.checkpoint(stripped)
             self.state_manager.get_state().world.turns.append(current_turn)
         async for event in self.service.execute_turn(compiled):
             if "attempt" in event:
