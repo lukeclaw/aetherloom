@@ -4,7 +4,7 @@ import time
 from pydantic import ValidationError
 from rich.markup import escape
 from textual.app import App as TextualApp
-from textual.containers import Container
+from textual.containers import Container, VerticalScroll
 from textual.widgets import Static
 import random
 
@@ -68,7 +68,8 @@ class App(TextualApp):
         yield Static(self.STATUS_IDLE, id="status")
         with Container(id="content"):
             yield NarrativePane(id="narrative")
-            yield StatPane(id="stats")
+            with VerticalScroll(id="stats"):
+                yield StatPane(id="stat-content")
         yield ActionsPane(id="actions")
         yield PromptInput(id="prompt")
 
@@ -78,7 +79,7 @@ class App(TextualApp):
         self.push_screen(TitleScreen())
 
     def _update_stats(self):
-        stat_pane = self.query_one("#stats", StatPane)
+        stat_pane = self.query_one("#stat-content", StatPane)
         stat_pane.update_state(self.state_manager.get_state())
 
     def _get_narrative(self) -> NarrativePane:
