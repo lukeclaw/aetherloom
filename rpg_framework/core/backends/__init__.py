@@ -35,7 +35,7 @@ LLM_MODEL_PRESETS = {
         "nvidia/nemotron-3-ultra-550b-a55b:free",
         "google/gemma-4-31b-it:free",
         "qwen/qwen3.7-flash",
-        "z-ai/glm-5.3-flash",
+        "z-ai/glm-5.3-flash",  # needs reasoning effort "minimal"; rejects "none"
         "deepseek/deepseek-v4-flash",
         "minimax/minimax-m3",
         "mistralai/mistral-large-2512",

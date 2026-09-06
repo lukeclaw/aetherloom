@@ -97,12 +97,38 @@ one — so thinking mostly buys latency and output tokens.
 Set it in Settings under "Reasoning (OpenRouter)". It is sent only to
 OpenRouter — DeepSeek and MLX servers reject the unknown field.
 
-Two caveats. OpenRouter documents `effort` as supported by OpenAI and Grok
-models, with Gemini, Anthropic and some Qwen models taking a `max_tokens`
-budget instead, so `none` may not reach every model. And a few models reason
-unconditionally and cannot be turned off. If thinking blocks keep appearing
-with this set to `none`, that model is one of them — switch models rather
-than fighting the setting.
+`llm_reasoning_max_tokens`, when above zero, sends a token budget
+(`{"max_tokens": N}`) instead of an effort level. Some endpoints take one and
+not the other.
+
+### Models that refuse to stop reasoning
+
+Some endpoints reject `effort: "none"` outright rather than ignoring it:
+
+    400 from z-ai/glm-5.3-flash: Reasoning is mandatory for this endpoint
+    and cannot be disabled.
+
+That is a hard failure, not a degraded turn — the model cannot be used at all
+with the shipped default. Measured on `z-ai/glm-5.3-flash`, one turn each:
+
+| Setting | Result | Reasoning returned |
+|---|---|---|
+| `effort: none` | **rejected, 400** | — |
+| `effort: minimal` | ok, 7.2s | 0 chars |
+| `effort: low` | ok, 6.6s | 0 chars |
+| `max_tokens: 128` | ok, 6.0s | 0 chars |
+| `max_tokens: 1024` | ok, 7.3s | 0 chars |
+
+So `minimal` is the fix, and on this model it already returns no reasoning at
+all — `none` bought nothing over `minimal` except the rejection.
+
+Separately, `minimax/minimax-m3` accepts `effort: "none"` and then reasons
+anyway — 5,625 characters across three turns. Accepting the setting and
+honouring it are different things.
+
+If a model errors with something about reasoning, set the effort to `minimal`.
+If thinking blocks keep appearing despite `none`, the model is ignoring it;
+change models rather than fighting the setting.
 
 Note `{"exclude": true}` is a different thing: it hides reasoning from the
 response while the model still generates it, so it costs the same time and
