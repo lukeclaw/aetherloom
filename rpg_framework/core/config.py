@@ -41,16 +41,17 @@ class Settings(BaseModel):
 
     llm_base_url: str = "https://openrouter.ai/api/v1"
     llm_api_key: str = ""
-    llm_model: str = "minimax/minimax-m3"
+    llm_model: str = "z-ai/glm-5.3-flash"
     # Tried in order if `llm_model` is unavailable or rate limited. OpenRouter
     # only: other providers ignore the extra models in the payload.
     llm_fallback_models: list[str] = []
-    # OpenRouter's reasoning effort. "none" stops the model generating
-    # reasoning tokens at all, which is what this game wants: a turn of
-    # narration has no correct answer to converge on, so thinking buys
-    # latency and tokens and little else. "" omits the field entirely and
-    # leaves the model's own default alone.
-    llm_reasoning_effort: str = "none"
+    # OpenRouter's reasoning effort. A turn of narration has no correct answer
+    # to converge on, so thinking buys latency and tokens and little else.
+    # "minimal" rather than "none" because some endpoints reject "none"
+    # outright — glm-5.3-flash answers 400 "Reasoning is mandatory for this
+    # endpoint" — and on the models measured, "minimal" already returned no
+    # reasoning at all. "" omits the field and leaves the model's own default.
+    llm_reasoning_effort: str = "minimal"
     # A token budget for reasoning, used instead of `effort` when > 0. Some
     # endpoints take one and not the other — z-ai/glm-5.3-flash rejects
     # effort "none" outright with "Reasoning is mandatory for this endpoint

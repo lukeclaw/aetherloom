@@ -4,10 +4,11 @@ Aetherloom is a terminal-based (TUI) roleplaying game narrated by an LLM that in
 
 It talks to any OpenAI-compatible endpoint. The default is [OpenRouter](docs/openrouter.md), which reaches a wide range of models — several of them free — through one key. A local MLX server still works if you prefer to keep everything on your own hardware; the trade is creative range for privacy.
 
-> OpenRouter is verified on `minimax/minimax-m3`. A few newer pieces — live
-> streaming, the reasoning-effort setting and the `lean` prompt profile — are
-> not yet confirmed against the real API. See
-> [docs/openrouter.md](docs/openrouter.md#verification-status).
+> OpenRouter is verified: real turns on `minimax/minimax-m3`,
+> `deepseek/deepseek-v4-flash`, `qwen/qwen3.7-flash` and the default
+> `z-ai/glm-5.3-flash`. See
+> [docs/openrouter.md](docs/openrouter.md#verification-status) for what each
+> model does with the reasoning setting — they do not agree.
 
 ![Aetherloom screenshot placeholder]
 
@@ -48,7 +49,8 @@ For development (with a debug log tail window):
 ## Configuration
 
 Provider, model, key, and temperature all live in the Settings screen and are saved
-to `~/.aetherloom/config.json`. The default is OpenRouter with `minimax/minimax-m3`.
+to `~/.aetherloom/config.json`. The default is OpenRouter with
+`z-ai/glm-5.3-flash` at `minimal` reasoning — about $0.011 per 100 turns.
 
 Leave the API key field blank to keep the key out of that file — it is then read
 from `OPENROUTER_API_KEY`, or from the macOS keychain service

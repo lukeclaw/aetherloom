@@ -83,15 +83,18 @@ rather than a compromise.
 
 ## Reasoning
 
-`llm_reasoning_effort` defaults to `"none"`, which asks OpenRouter to stop the
-model generating reasoning tokens at all. A turn of narration has no correct
+`llm_reasoning_effort` defaults to `"minimal"`, the lowest setting every
+measured endpoint accepts. `"none"` asks OpenRouter to stop reasoning
+generation entirely, but some endpoints reject it outright (see below), and on
+the models measured `minimal` already returned no reasoning at all — so it
+gets the same result without the failure mode. A turn of narration has no correct
 answer to converge on — a first-glance telling is as good as a reconsidered
 one — so thinking mostly buys latency and output tokens.
 
 | Value | Effect |
 |---|---|
-| `none` (default) | No reasoning tokens generated |
-| `minimal` / `low` / `medium` / `high` | Progressively more reasoning |
+| `none` | No reasoning tokens generated — rejected by some endpoints |
+| `minimal` (default) / `low` / `medium` / `high` | Progressively more reasoning |
 | `""` (empty) | Field omitted; the model's own default applies |
 
 Set it in Settings under "Reasoning (OpenRouter)". It is sent only to
