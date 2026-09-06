@@ -403,7 +403,7 @@ class App(TextualApp):
                 delta = event["delta"]
                 current_turn.narrative = delta.narrative
                 current_turn.thinking = thinking_buffer
-                self.state_manager.apply_delta(delta)
+                self.state_manager.apply_delta(delta, record_turn=is_story_turn)
                 self._update_stats()
                 if delta.location_change and not is_ask:
                     narrative.add_location_header(delta.location_change)

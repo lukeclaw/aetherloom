@@ -65,8 +65,15 @@ class StateManager:
         if path.exists():
             path.unlink()
 
-    def apply_delta(self, delta: StateDelta) -> GameState:
-        """Apply a StateDelta returned by the LLM engine to the current state."""
+    def apply_delta(self, delta: StateDelta, record_turn: bool = True) -> GameState:
+        """Apply a StateDelta returned by the LLM engine to the current state.
+
+        `record_turn` is False for /ask and the config commands. Their prompts
+        return a "narrative" field too, so with it True they appended to
+        narrative_history and advanced turn_count — three /ask calls reported
+        "Turn: 4" to the model after a single played turn. Their real state
+        changes (skills, equipment, difficulty, name) still apply.
+        """
 
         # --- Character name ---
         if delta.character_name is not None:
@@ -148,9 +155,10 @@ class StateManager:
             self.state.world.last_actions = list(delta.actions)
 
         # --- Narrative history ---
-        if delta.narrative:
-            self.state.world.narrative_history.append(delta.narrative)
-        self.state.world.turn_count += 1
+        if record_turn:
+            if delta.narrative:
+                self.state.world.narrative_history.append(delta.narrative)
+            self.state.world.turn_count += 1
 
         return self.state
 
