@@ -144,12 +144,19 @@ class PromptCompiler:
             else "Active Encounter: None"
         )
 
-        first_turn_hint = ""
+        # Only the opening turn gets this. It used to be a fixed line with the
+        # hint interpolated, so every later turn still carried "this is the
+        # very first turn. Establish the opening scene." followed by an empty
+        # "Setting hint:".
+        first_turn_note = ""
         if state.world.current_location == "the unknown":
-            first_turn_hint = random.choice(FIRST_TURN_HINTS)
+            first_turn_note = (
+                "Note: This is the very first turn. Establish the opening scene. "
+                f"Setting hint: {random.choice(FIRST_TURN_HINTS)}"
+            )
 
         system_prompt = self._template("main").format(
-            first_turn_hint=first_turn_hint,
+            first_turn_note=first_turn_note,
             turn_count=state.world.turn_count,
             story_so_far=self._fmt_story_so_far(state),
             character_name=state.character.name,
