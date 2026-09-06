@@ -292,7 +292,9 @@ class App(TextualApp):
             try:
                 if slot:
                     self.state_manager.save(slot)
-                    narrative.add_system_event(f"[dim]Saved as \"{escape(slot)}\"[/dim]")
+                    self.current_slot = slot
+                    narrative.add_system_event(
+                        f"[dim]Saved as \"{escape(slot)}\" — autosaving here from now on[/dim]")
                 else:
                     self.state_manager.save(self.current_slot)
                     narrative.add_system_event(f"[dim]Saved (\"{escape(self.current_slot)}\")[/dim]")
@@ -301,6 +303,10 @@ class App(TextualApp):
             return
         elif stripped.startswith("/load"):
             slot = stripped[len("/load"):].strip()
+            if not slot:
+                narrative.add_system_event(
+                    "[dim italic]Usage: /load <slot>. Type /stories to see them.[/dim italic]")
+                return
             try:
                 self.state_manager.load(slot)
                 self.current_slot = slot
@@ -343,9 +349,21 @@ class App(TextualApp):
             return
         elif stripped.startswith("/delete"):
             slot = stripped[len("/delete"):].strip()
+            if not slot:
+                narrative.add_system_event(
+                    "[dim italic]Usage: /delete <slot>. Type /stories to see them.[/dim italic]")
+                return
+            if slot == self.current_slot:
+                narrative.add_system_event(
+                    f"[dim italic]\"{escape(slot)}\" is the story you are playing. "
+                    "Load another one first.[/dim italic]")
+                return
             try:
-                self.state_manager.delete_save(slot)
-                narrative.add_system_event(f"[dim]Deleted \"{escape(slot)}\"[/dim]")
+                if self.state_manager.delete_save(slot):
+                    narrative.add_system_event(f"[dim]Deleted \"{escape(slot)}\"[/dim]")
+                else:
+                    narrative.add_system_event(
+                        f"[dim italic]Save \"{escape(slot)}\" not found.[/dim italic]")
             except OSError as e:
                 narrative.add_system_event(f"[bold red]Failed to delete \"{escape(slot)}\": {escape(str(e))}[/bold red]")
             return

@@ -60,10 +60,13 @@ class StateManager:
     def list_manual_saves(self) -> list[tuple[str, datetime]]:
         return [(s, t) for s, t in self.list_saves() if s != "autosave"]
 
-    def delete_save(self, slot: str):
+    def delete_save(self, slot: str) -> bool:
+        """Delete a save. Returns False if there was nothing to delete."""
         path = self.SAVE_DIR / f"{slot}.json"
-        if path.exists():
-            path.unlink()
+        if not path.exists():
+            return False
+        path.unlink()
+        return True
 
     def apply_delta(self, delta: StateDelta, record_turn: bool = True) -> GameState:
         """Apply a StateDelta returned by the LLM engine to the current state.
