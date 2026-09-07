@@ -447,6 +447,14 @@ class App(TextualApp):
                 narrative.add_thinking(event["thinking"])
             elif "narrative" in event:
                 narrative.add_narrative(event["narrative"])
+            elif "warning" in event:
+                # The prose arrived but some of the turn's state did not.
+                # Say so quietly rather than letting the turn look complete.
+                narrative.flush_thinking()
+                narrative.flush_narrative()
+                narrative.add_system_event(
+                    f"[dim italic]{escape(str(event['warning']))}.[/dim italic]"
+                )
             elif "delta" in event:
                 narrative.flush_thinking()
                 narrative.flush_narrative()
@@ -459,8 +467,15 @@ class App(TextualApp):
                     narrative.add_location_header(delta.location_change)
                 if not is_ask:
                     narrative.add_turn_separator()
-                if delta.actions and not is_ask:
-                    self._get_actions().set_actions(delta.actions)
+                if not is_ask:
+                    # apply_delta() leaves last_actions alone when the turn
+                    # brought none, so a turn whose state failed to parse
+                    # keeps the previous turn's moves on offer instead of
+                    # blanking the pane with no explanation.
+                    self._get_actions().set_actions(
+                        self.state_manager.get_state().world.last_actions,
+                        placeholder="No suggestions this turn \u2014 type what you do next",
+                    )
                 self.state_manager.save(self.current_slot)
             elif "retry" in event:
                 narrative.discard_partial()

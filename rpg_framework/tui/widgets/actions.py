@@ -18,16 +18,27 @@ class ActionsPane(Static):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.actions: list[str] = []
+        self.placeholder: str = ""
         self.highlighted_index: int | None = None
 
-    def set_actions(self, actions: list[str]):
+    def set_actions(self, actions: list[str], placeholder: str = ""):
+        """Show `actions`, or `placeholder` when there are none.
+
+        The pane is cleared with no placeholder while a turn is generating;
+        a placeholder is passed once the turn lands with nothing to suggest,
+        so an empty pane never reads as the game having stalled.
+        """
         self.actions = list(actions)
+        self.placeholder = placeholder
         self.highlighted_index = None
         self._update_content()
 
     def _update_content(self):
         if not self.actions:
-            self.update("")
+            if self.placeholder:
+                self.update(f"[dim]  {escape(self.placeholder)}[/dim]")
+            else:
+                self.update("")
             return
         lines = []
         for i, action in enumerate(self.actions):

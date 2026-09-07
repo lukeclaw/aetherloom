@@ -42,6 +42,7 @@ Every yielded dict has exactly **one** key:
 |---|---|---|
 | `"thinking"` | reasoning tokens arrive | `str` |
 | `"narrative"` | story text decoded | `str` (chunked, size = `narrative_chunk_size`) |
+| `"warning"` | state was lost or repaired lossily | `str` (short reason, shown to the player) |
 | `"delta"` | final parsed state change | `StateDelta` instance |
 
 The generator **must** yield `{"delta": ...}` as its final event. Network
@@ -65,7 +66,7 @@ After `error` or a successful `delta` the generator terminates.
 |---|---|
 | `core/config.py` | `Settings` model — `llm_provider`, `llm_base_url`, `llm_api_key`, `llm_model`, `llm_temperature`, `llm_max_tokens`, `llm_timeout`, `retry_attempts`, `retry_backoff_base`, `narrative_delimiter`, `narrative_chunk_size`, `config_dir`, `save()`/`load()` |
 | `core/backends/__init__.py` | `LLMBackend` protocol — text generation contract; `ImageBackend` protocol — image generation contract; `LLM_PROVIDER_PRESETS` — per-provider defaults; `create_llm_backend(settings)` — backend factory |
-| `core/backends/openai_compatible.py` | `OpenAICompatibleEngine` — generic OpenAI-compatible SSE streaming via aiohttp, `_extract_json()` (regex-based), `_parse_delta()`, `cancel()` |
+| `core/backends/openai_compatible.py` | `OpenAICompatibleEngine` — generic OpenAI-compatible SSE streaming via aiohttp, `_extract_json()` (repairing parser, sets `_parse_note`/`_parse_lossy`), `_parse_delta()`, `cancel()`; module helpers `_object_span()`, `_repair_punctuation()`, `_close_open_brackets()`, `_salvage_actions()` |
 | `core/backends/lens.py` | `LensImageBackend` — calls LAN Lens server `/generate` and `/health` endpoints via aiohttp, `save_image()` |
 | `core/service.py` | `GameService` — retry loop with exponential backoff, catches `aiohttp.ClientError \| asyncio.TimeoutError \| OSError` |
 
