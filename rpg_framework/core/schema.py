@@ -44,11 +44,16 @@ class Equipment(BaseModel):
 
 class CharacterSheet(BaseModel):
     name: str = "Wanderer"
-    health: int = Field(default=100, ge=0, le=100)
+    # Current vitals have no fixed ceiling: their real bound is the matching
+    # max_*, which levelling raises. A literal `le=100` here made every save
+    # written after a max_health increase fail to load, because Pydantic does
+    # not validate on assignment but does validate on model_validate().
+    # StateManager.apply_delta() is what enforces 0 <= value <= max.
+    health: int = Field(default=100, ge=0)
     max_health: int = Field(default=100, ge=1)
-    mana: int = Field(default=50, ge=0, le=50)
+    mana: int = Field(default=50, ge=0)
     max_mana: int = Field(default=50, ge=1)
-    stamina: int = Field(default=75, ge=0, le=75)
+    stamina: int = Field(default=75, ge=0)
     max_stamina: int = Field(default=75, ge=1)
     level: int = Field(default=1, ge=1)
     xp: int = Field(default=0, ge=0)
@@ -79,6 +84,7 @@ class WorldState(BaseModel):
     current_quest: Optional[Quest] = None
     last_actions: list[str] = []
     turns: list[Turn] = Field(default_factory=list)
+    key_facts: list[str] = Field(default_factory=list)
 
 
 class FrameworkConfig(BaseModel):
@@ -131,6 +137,10 @@ class StateDelta(BaseModel):
 
     # Quest
     current_quest: Optional[Quest] = None
+
+    # Key facts (incremental)
+    key_facts_added: Optional[str] = None
+    key_facts_removed: Optional[str] = None
 
     # Framework config
     difficulty: Optional[DifficultyLevel] = None

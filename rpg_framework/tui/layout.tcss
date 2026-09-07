@@ -43,6 +43,12 @@ Screen {
     background: $bg-secondary;
     color: $text-primary;
     border: solid $border-color;
+    overflow-y: auto;
+}
+
+#stat-content {
+    width: 100%;
+    height: auto;
 }
 
 #prompt {

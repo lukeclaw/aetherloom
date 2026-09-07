@@ -63,6 +63,11 @@ class PromptCompiler:
             return "None"
         return "; ".join(f"{s.name} (Lv.{s.level})" + (f" — {s.description}" if s.description else "") for s in state.character.skills)
 
+    def _fmt_key_facts(self, state: GameState) -> str:
+        if not state.world.key_facts:
+            return "None"
+        return "\n".join(f"- {fact}" for fact in state.world.key_facts)
+
     def _fmt_quest(self, state: GameState) -> str:
         q = state.world.current_quest
         if not q:
@@ -132,19 +137,34 @@ class PromptCompiler:
         lines.append("=========================")
         return "\n".join(lines)
 
-    def compile(self, state: GameState, user_input: str) -> str:
+    # "full" spells out every field and includes a worked example, which small
+    # local models need to hold the two-part contract. "lean" states the same
+    # contract once and trusts the model, and drops the instruction to repeat
+    # the narrative inside the JSON — the engine records what it streamed, so
+    # that copy was duplicated output.
+    MAIN_TEMPLATES = {"full": "main", "lean": "main_lean"}
+
+    def compile(self, state: GameState, user_input: str, profile: str = "full") -> str:
         encounter_context = (
             f"Active Encounter: {state.world.active_encounter}"
             if state.world.active_encounter
             else "Active Encounter: None"
         )
 
-        first_turn_hint = ""
+        # Only the opening turn gets this. It used to be a fixed line with the
+        # hint interpolated, so every later turn still carried "this is the
+        # very first turn. Establish the opening scene." followed by an empty
+        # "Setting hint:".
+        first_turn_note = ""
         if state.world.current_location == "the unknown":
-            first_turn_hint = random.choice(FIRST_TURN_HINTS)
+            first_turn_note = (
+                "Note: This is the very first turn. Establish the opening scene. "
+                f"Setting hint: {random.choice(FIRST_TURN_HINTS)}"
+            )
 
-        system_prompt = self._template("main").format(
-            first_turn_hint=first_turn_hint,
+        template = self.MAIN_TEMPLATES.get(profile, "main")
+        system_prompt = self._template(template).format(
+            first_turn_note=first_turn_note,
             turn_count=state.world.turn_count,
             story_so_far=self._fmt_story_so_far(state),
             character_name=state.character.name,
@@ -166,6 +186,7 @@ class PromptCompiler:
             equipment=self._fmt_equipment(state),
             skills=self._fmt_skills(state),
             quest=self._fmt_quest(state),
+            key_facts=self._fmt_key_facts(state),
             last_actions="; ".join(state.world.last_actions) if state.world.last_actions else "None",
         )
 

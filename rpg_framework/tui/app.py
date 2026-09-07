@@ -1,13 +1,17 @@
 import json
 import time
+
+from pydantic import ValidationError
+from rich.markup import escape
 from textual.app import App as TextualApp
-from textual.containers import Container
+from textual.containers import Container, VerticalScroll
 from textual.widgets import Static
 import random
 
 from rpg_framework.core.compiler import PromptCompiler
 from rpg_framework.core.config import Settings
-from rpg_framework.core.backends.mlx import MLXOpenAIEngine
+from rpg_framework.core.backends import create_llm_backend
+from rpg_framework.core.backends.lens import LensImageBackend
 from rpg_framework.core.schema import Turn
 from rpg_framework.core.service import GameService
 from rpg_framework.core.state import StateManager
@@ -47,13 +51,15 @@ class App(TextualApp):
         self.settings = Settings.load()
         self.state_manager = StateManager()
         self.compiler = PromptCompiler()
-        self.engine = MLXOpenAIEngine(self.settings)
+        self.engine = create_llm_backend(self.settings)
         self.service = GameService(self.engine, self.settings)
+        self.lens_backend = LensImageBackend(self.settings)
         self.current_slot = self.settings.autosave_slot
         self._last_failed_input: str | None = None
         self._query_start_time: float = 0.0
         self._timer_handle = None
         self._current_query_message = ""
+        self._turn_in_progress = False
 
     STATUS_IDLE = "[dim]\u25cb Waiting for input[/dim]"
 
@@ -62,7 +68,8 @@ class App(TextualApp):
         yield Static(self.STATUS_IDLE, id="status")
         with Container(id="content"):
             yield NarrativePane(id="narrative")
-            yield StatPane(id="stats")
+            with VerticalScroll(id="stats"):
+                yield StatPane(id="stat-content")
         yield ActionsPane(id="actions")
         yield PromptInput(id="prompt")
 
@@ -72,7 +79,7 @@ class App(TextualApp):
         self.push_screen(TitleScreen())
 
     def _update_stats(self):
-        stat_pane = self.query_one("#stats", StatPane)
+        stat_pane = self.query_one("#stat-content", StatPane)
         stat_pane.update_state(self.state_manager.get_state())
 
     def _get_narrative(self) -> NarrativePane:
@@ -92,10 +99,18 @@ class App(TextualApp):
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
 
+    def _redraw_after_rollback(self):
+        """Rebuild the log, stats and actions after the state moved backwards."""
+        state = self.state_manager.get_state()
+        self._get_narrative().replay_history(state)
+        self._get_actions().set_actions(state.world.last_actions)
+        self._update_stats()
+
     def _reconfigure_engine(self):
         self.engine.cancel()
-        self.engine = MLXOpenAIEngine(self.settings)
+        self.engine = create_llm_backend(self.settings)
         self.service = GameService(self.engine, self.settings)
+        self.lens_backend = LensImageBackend(self.settings)
 
     def _start_query_timer(self, message: str):
         self._query_start_time = time.monotonic()
@@ -111,7 +126,7 @@ class App(TextualApp):
     def _stop_query_timer(self):
         self._query_start_time = 0.0
         if self._timer_handle:
-            self._timer_handle.cancel()
+            self._timer_handle.stop()
             self._timer_handle = None
 
     def on_actions_pane_action_selected(self, event: ActionsPane.ActionSelected) -> None:
@@ -124,17 +139,100 @@ class App(TextualApp):
             return
         self.call_later(self._process_input, event.action)
 
-    async def _process_input(self, user_input: str):
-        """Process player input through the full pipeline."""
-        if not user_input.strip():
+    async def _handle_showme(self, description: str = ""):
+        """Generate an image via the LAN Lens server and open it.
+
+        If no description is given, uses the last narrative from the LLM.
+        """
+        narrative = self._get_narrative()
+        if not self.settings.lens_enabled:
+            narrative.add_system_event("[dim italic]Lens image generation is disabled. Enable it in Settings.[/dim italic]")
             return
 
+        # Resolve prompt: explicit description, or last narrative from LLM
+        prompt = description.strip()
+        if not prompt:
+            turns = self.state_manager.get_state().world.turns
+            if not turns or not turns[-1].narrative:
+                narrative.add_system_event("[dim italic]No narrative to visualize yet. Try playing a turn first, or use /showme <description>.[/dim italic]")
+                return
+            prompt = turns[-1].narrative.strip()
+
+        # Truncate overly long prompts (Lens encoders have context limits)
+        if len(prompt) > 500:
+            prompt = prompt[:497] + "..."
+
+        self._start_query_timer("Generating image via Lens...")
+        narrative.add_system_event(f"[dim]Showing: {escape(prompt[:120])}{'...' if len(prompt) > 120 else ''}[/dim]")
+
+        try:
+            image_bytes = await self.lens_backend.generate(prompt)
+        except ConnectionError:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Lens model not loaded on server at {escape(self.settings.lens_base_url)}[/bold red]")
+            narrative.add_system_event("[dim italic]Wait for the server to finish loading or check the URL in Settings.[/dim italic]")
+            return
+        except ValueError as e:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Lens server error: {escape(str(e))}[/bold red]")
+            return
+        except Exception as e:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Cannot reach Lens server at {escape(self.settings.lens_base_url)}[/bold red]")
+            narrative.add_system_event(f"[dim italic]{escape(str(e))}[/dim italic]")
+            return
+
+        try:
+            path = self.lens_backend.save_image(image_bytes, prompt)
+        except OSError as e:
+            self._stop_query_timer()
+            narrative.add_system_event(f"[bold red]Failed to save image: {escape(str(e))}[/bold red]")
+            return
+
+        self._stop_query_timer()
+        self._set_status(self.STATUS_IDLE)
+        narrative.add_system_event(f"[dim]Image saved: {escape(str(path))}[/dim]")
+
+        # Open the image on macOS
+        import subprocess
+        try:
+            subprocess.Popen(["open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass  # opening is best-effort
+
+    async def _process_input(self, user_input: str):
+        """Run one turn at a time.
+
+        Both Enter and an action selection reach this through call_later, so
+        without a guard a second press started a second turn while the first
+        was still streaming: two coroutines writing into the same pane, each
+        applying its own delta and saving over the other. A turn can take the
+        full llm_timeout, so this was easy to hit by accident.
+
+        The prompt is left untouched when a turn is rejected, so whatever the
+        player typed is still there to send again.
+        """
+        if not user_input.strip():
+            return
+        if self._turn_in_progress:
+            self._get_narrative().add_system_event(
+                "[dim italic]Still weaving the last turn — one moment.[/dim italic]"
+            )
+            return
+        self._turn_in_progress = True
+        try:
+            await self._run_input(user_input)
+        finally:
+            self._turn_in_progress = False
+
+    async def _run_input(self, user_input: str):
+        """Process player input through the full pipeline."""
         self._stop_query_timer()
         self._last_failed_input = None
 
         narrative = self._get_narrative()
         prompt = self._get_prompt()
-        narrative.write(f"[bold]> {user_input}[/bold]")
+        narrative.add_player_input(user_input)
         prompt.value = ""
 
         stripped = user_input.strip()
@@ -146,7 +244,7 @@ class App(TextualApp):
             saved_actions = list(self._get_actions().actions) if self._get_actions().actions else []
             compiled = self.compiler.compile_ask(self.state_manager.get_state(), stripped[len("/ask"):].strip())
 
-        if not is_ask:
+        if not is_ask and not stripped.startswith("/showme"):
             self._get_actions().set_actions([])
 
         if stripped in ("/", "/help"):
@@ -158,11 +256,20 @@ class App(TextualApp):
             narrative.add_system_event("  [bold]/name[/bold] [dim]— rename your character[/dim]")
             narrative.add_system_event("  [bold]/save [slot][/bold] [dim]— save current story[/dim]")
             narrative.add_system_event("  [bold]/load [slot][/bold] [dim]— load a saved story[/dim]")
+            narrative.add_system_event("  [bold]/inventory[/bold] [dim]— list what you are carrying[/dim]")
             narrative.add_system_event("  [bold]/stories[/bold] [dim]— list saved stories[/dim]")
             narrative.add_system_event("  [bold]/delete [slot][/bold] [dim]— delete a save[/dim]")
             narrative.add_system_event("  [bold]/new[/bold] [dim]— start a new story[/dim]")
+            narrative.add_system_event("  [bold]/reroll[/bold] [dim]— take back the last turn and play it again[/dim]")
+            narrative.add_system_event("  [bold]/undo[/bold] [dim]— take back the last turn[/dim]")
             narrative.add_system_event("  [bold]/ask [question][/bold] [dim]— ask about your surroundings[/dim]")
+            narrative.add_system_event("  [bold]/showme [description][/bold] [dim]— visualize the scene via Lens[/dim]")
             narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
+            return
+
+        if stripped.startswith("/showme"):
+            description = stripped[len("/showme"):].strip()
+            await self._handle_showme(description)
             return
 
         if stripped.startswith("/equipment"):
@@ -194,15 +301,21 @@ class App(TextualApp):
             try:
                 if slot:
                     self.state_manager.save(slot)
-                    narrative.add_system_event(f"[dim]Saved as \"{slot}\"[/dim]")
+                    self.current_slot = slot
+                    narrative.add_system_event(
+                        f"[dim]Saved as \"{escape(slot)}\" — autosaving here from now on[/dim]")
                 else:
                     self.state_manager.save(self.current_slot)
-                    narrative.add_system_event(f"[dim]Saved (\"{self.current_slot}\")[/dim]")
+                    narrative.add_system_event(f"[dim]Saved (\"{escape(self.current_slot)}\")[/dim]")
             except (OSError, PermissionError) as e:
-                narrative.add_system_event(f"[bold red]Save failed: {e}[/bold red]")
+                narrative.add_system_event(f"[bold red]Save failed: {escape(str(e))}[/bold red]")
             return
         elif stripped.startswith("/load"):
             slot = stripped[len("/load"):].strip()
+            if not slot:
+                narrative.add_system_event(
+                    "[dim italic]Usage: /load <slot>. Type /stories to see them.[/dim italic]")
+                return
             try:
                 self.state_manager.load(slot)
                 self.current_slot = slot
@@ -210,12 +323,12 @@ class App(TextualApp):
                 narrative.replay_history(state)
                 if state.world.last_actions:
                     self._get_actions().set_actions(state.world.last_actions)
-                narrative.add_system_event(f"[dim]Loaded \"{slot}\" — continuing[/dim]")
+                narrative.add_system_event(f"[dim]Loaded \"{escape(slot)}\" — continuing[/dim]")
                 self._update_stats()
             except FileNotFoundError:
-                narrative.add_system_event(f"[dim italic]Save \"{slot}\" not found.[/dim italic]")
-            except (json.JSONDecodeError, OSError) as e:
-                narrative.add_system_event(f"[bold red]Failed to load \"{slot}\": {e}[/bold red]")
+                narrative.add_system_event(f"[dim italic]Save \"{escape(slot)}\" not found.[/dim italic]")
+            except (json.JSONDecodeError, ValidationError, OSError) as e:
+                narrative.add_system_event(f"[bold red]Failed to load \"{escape(slot)}\": {escape(str(e))}[/bold red]")
             return
         elif stripped == "/stories":
             saves = self.state_manager.list_saves()
@@ -223,17 +336,45 @@ class App(TextualApp):
                 narrative.add_system_event("[bold]Saved stories:[/bold]")
                 for slot, mtime in saves:
                     marker = "  \u25b6" if slot == self.current_slot else "   "
-                    narrative.add_system_event(f"{marker} {slot}  ({mtime.strftime('%b %d %H:%M')})")
+                    narrative.add_system_event(f"{marker} {escape(slot)}  ({mtime.strftime('%b %d %H:%M')})")
             else:
                 narrative.add_system_event("[dim]No saved stories yet.[/dim]")
             return
+        elif stripped == "/inventory":
+            items = self.state_manager.get_state().character.inventory
+            if items:
+                narrative.add_system_event("[bold]Carrying:[/bold]")
+                for item in items:
+                    label = escape(item.name)
+                    if item.quantity > 1:
+                        label += f" x{item.quantity}"
+                    if item.equipped:
+                        label += " [dim](equipped)[/dim]"
+                    if item.description:
+                        label += f" [dim]— {escape(item.description)}[/dim]"
+                    narrative.add_system_event(f"  {label}")
+            else:
+                narrative.add_system_event("[dim]You are carrying nothing.[/dim]")
+            return
         elif stripped.startswith("/delete"):
             slot = stripped[len("/delete"):].strip()
+            if not slot:
+                narrative.add_system_event(
+                    "[dim italic]Usage: /delete <slot>. Type /stories to see them.[/dim italic]")
+                return
+            if slot == self.current_slot:
+                narrative.add_system_event(
+                    f"[dim italic]\"{escape(slot)}\" is the story you are playing. "
+                    "Load another one first.[/dim italic]")
+                return
             try:
-                self.state_manager.delete_save(slot)
-                narrative.add_system_event(f"[dim]Deleted \"{slot}\"[/dim]")
+                if self.state_manager.delete_save(slot):
+                    narrative.add_system_event(f"[dim]Deleted \"{escape(slot)}\"[/dim]")
+                else:
+                    narrative.add_system_event(
+                        f"[dim italic]Save \"{escape(slot)}\" not found.[/dim italic]")
             except OSError as e:
-                narrative.add_system_event(f"[bold red]Failed to delete \"{slot}\": {e}[/bold red]")
+                narrative.add_system_event(f"[bold red]Failed to delete \"{escape(slot)}\": {escape(str(e))}[/bold red]")
             return
         elif stripped == "/new":
             self.current_slot = "autosave"
@@ -243,13 +384,35 @@ class App(TextualApp):
             self._update_stats()
             narrative.add_system_event("[dim]Started a new story — autosave will overwrite on each turn.[/dim]")
             return
+        elif stripped == "/undo":
+            taken_back = self.state_manager.rollback()
+            if taken_back is None:
+                narrative.add_system_event(
+                    "[dim italic]Nothing to undo — no turn recorded this session.[/dim italic]")
+                return
+            self._redraw_after_rollback()
+            narrative.add_system_event(f"[dim]Took back: {escape(taken_back)}[/dim]")
+            self.state_manager.save(self.current_slot)
+            return
+        elif stripped == "/reroll":
+            taken_back = self.state_manager.rollback()
+            if taken_back is None:
+                narrative.add_system_event(
+                    "[dim italic]Nothing to reroll — no turn recorded this session.[/dim italic]")
+                return
+            self._redraw_after_rollback()
+            narrative.add_system_event(f"[dim]Rerolling: {escape(taken_back)}[/dim]")
+            await self._run_input(taken_back)
+            return
         elif stripped.startswith("/") and not is_ask:
             command_name = stripped.split()[0]
-            narrative.add_system_event(f"[dim italic]Unknown command: {command_name}. Type /help for available commands.[/dim italic]")
+            narrative.add_system_event(f"[dim italic]Unknown command: {escape(command_name)}. Type /help for available commands.[/dim italic]")
             return
         elif not is_ask:
             try:
-                compiled = self.compiler.compile(self.state_manager.get_state(), user_input)
+                compiled = self.compiler.compile(
+                    self.state_manager.get_state(), user_input,
+                    self.settings.prompt_profile)
             except KeyError:
                 narrative.add_system_event("[dim italic]Prompt template error. Try again later.[/dim italic]")
                 return
@@ -271,7 +434,10 @@ class App(TextualApp):
         thinking_buffer = ""
         error_occurred = False
         current_turn = Turn(user_input=stripped)
-        self.state_manager.get_state().world.turns.append(current_turn)
+        is_story_turn = not is_ask and not no_phrase
+        if is_story_turn:
+            self.state_manager.checkpoint(stripped)
+            self.state_manager.get_state().world.turns.append(current_turn)
         async for event in self.service.execute_turn(compiled):
             if "attempt" in event:
                 if not no_phrase:
@@ -281,16 +447,13 @@ class App(TextualApp):
                 narrative.add_thinking(event["thinking"])
             elif "narrative" in event:
                 narrative.add_narrative(event["narrative"])
-                narrative.flush_narrative()
             elif "delta" in event:
-                narrative.flush_narrative()
                 narrative.flush_thinking()
+                narrative.flush_narrative()
                 delta = event["delta"]
                 current_turn.narrative = delta.narrative
                 current_turn.thinking = thinking_buffer
-                if thinking_buffer:
-                    narrative.add_system_event(f"[dim]Thought: {thinking_buffer}[/dim]")
-                self.state_manager.apply_delta(delta)
+                self.state_manager.apply_delta(delta, record_turn=is_story_turn)
                 self._update_stats()
                 if delta.location_change and not is_ask:
                     narrative.add_location_header(delta.location_change)
@@ -300,20 +463,20 @@ class App(TextualApp):
                     self._get_actions().set_actions(delta.actions)
                 self.state_manager.save(self.current_slot)
             elif "retry" in event:
-                narrative._thinking_buffer = ""
-                narrative._narrative_buffer = ""
+                narrative.discard_partial()
                 self._current_query_message = f"Retrying in {event['retry']['delay']}s..."
-                narrative.add_system_event(f"[dim italic]Connection failed — retrying in {event['retry']['delay']}s...[/dim italic]")
+                narrative.add_system_event(f"[dim italic]{escape(str(event['retry'].get('error', 'Connection failed')))} — retrying in {event['retry']['delay']}s...[/dim italic]")
             elif "error" in event:
                 error_occurred = True
                 current_turn.thinking = thinking_buffer
                 elapsed = time.monotonic() - self._query_start_time
                 self._stop_query_timer()
                 self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
-                narrative.add_system_event(f"[bold red]Failed to reach LLM after 3 attempts ({elapsed:.1f}s).[/bold red]")
+                narrative.add_system_event(f"[bold red]LLM turn failed after {elapsed:.1f}s.[/bold red]")
+                narrative.add_system_event(f"[red]{escape(str(event['error']))}[/red]")
                 narrative.add_system_event("[dim italic]Autosave not modified — your progress is preserved. Select Retry or type a new command.[/dim italic]")
                 if thinking_buffer:
-                    narrative.add_system_event(f"[dim]Partial thought: {thinking_buffer}[/dim]")
+                    narrative.add_system_event(f"[dim]Partial thought: {escape(thinking_buffer)}[/dim]")
                 self._last_failed_input = stripped
                 self._get_actions().set_actions(["\u21bb Retry connection"])
 

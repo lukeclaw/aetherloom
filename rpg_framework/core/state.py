@@ -10,11 +10,54 @@ class StateManager:
 
     SAVE_DIR = Path.home() / ".aetherloom" / "saves"
 
+    # How many turns can be taken back. Checkpoints are in memory only and do
+    # not survive a reload, so this is a session-length undo, not a save
+    # history.
+    HISTORY_LIMIT = 10
+
     def __init__(self):
         self.state = GameState()
+        self._history: list[tuple[GameState, str]] = []
 
     def reset(self):
         self.state = GameState()
+        self._history = []
+
+    def checkpoint(self, user_input: str):
+        """Record the state from before a turn, so it can be taken back.
+
+        Call this before the turn's Turn object is appended and before its
+        delta is applied, so rolling back also removes the placeholder a
+        failed turn would leave behind.
+        """
+        self._history.append((self.state.model_copy(deep=True), user_input))
+        del self._history[:-self.HISTORY_LIMIT]
+
+    def can_rollback(self) -> bool:
+        return bool(self._history)
+
+    def rollback(self) -> str | None:
+        """Restore the state from before the last checkpoint.
+
+        Returns the input that produced the discarded turn, or None when there
+        is nothing left to take back.
+        """
+        if not self._history:
+            return None
+        self.state, user_input = self._history.pop()
+        return user_input
+
+    def _clamp_vitals(self):
+        """Pull current vitals back inside [0, max] after loading.
+
+        Older saves can hold a current value above its max — apply_delta
+        applies max_*_change before clamping, so a max decrease left the
+        current value stranded above the new ceiling.
+        """
+        char = self.state.character
+        char.health = max(0, min(char.max_health, char.health))
+        char.mana = max(0, min(char.max_mana, char.mana))
+        char.stamina = max(0, min(char.max_stamina, char.stamina))
 
     def _ensure_save_dir(self):
         self.SAVE_DIR.mkdir(parents=True, exist_ok=True)
@@ -31,6 +74,7 @@ class StateManager:
             raise FileNotFoundError(f"Save '{slot}' not found")
         data = json.loads(path.read_text())
         self.state = GameState.model_validate(data)
+        self._clamp_vitals()
         if not self.state.world.turns and self.state.world.narrative_history:
             self.state.world.turns = [
                 Turn(narrative=entry) for entry in self.state.world.narrative_history
@@ -47,13 +91,23 @@ class StateManager:
     def list_manual_saves(self) -> list[tuple[str, datetime]]:
         return [(s, t) for s, t in self.list_saves() if s != "autosave"]
 
-    def delete_save(self, slot: str):
+    def delete_save(self, slot: str) -> bool:
+        """Delete a save. Returns False if there was nothing to delete."""
         path = self.SAVE_DIR / f"{slot}.json"
-        if path.exists():
-            path.unlink()
+        if not path.exists():
+            return False
+        path.unlink()
+        return True
 
-    def apply_delta(self, delta: StateDelta) -> GameState:
-        """Apply a StateDelta returned by the LLM engine to the current state."""
+    def apply_delta(self, delta: StateDelta, record_turn: bool = True) -> GameState:
+        """Apply a StateDelta returned by the LLM engine to the current state.
+
+        `record_turn` is False for /ask and the config commands. Their prompts
+        return a "narrative" field too, so with it True they appended to
+        narrative_history and advanced turn_count — three /ask calls reported
+        "Turn: 4" to the model after a single played turn. Their real state
+        changes (skills, equipment, difficulty, name) still apply.
+        """
 
         # --- Character name ---
         if delta.character_name is not None:
@@ -115,6 +169,15 @@ class StateManager:
         if delta.current_quest is not None:
             self.state.world.current_quest = delta.current_quest
 
+        # --- Key facts (incremental) ---
+        if delta.key_facts_added is not None and delta.key_facts_added not in self.state.world.key_facts:
+            self.state.world.key_facts.append(delta.key_facts_added)
+        if delta.key_facts_removed is not None:
+            self.state.world.key_facts = [
+                fact for fact in self.state.world.key_facts
+                if fact != delta.key_facts_removed
+            ]
+
         # --- Framework config ---
         if delta.difficulty is not None:
             self.state.config.difficulty = delta.difficulty
@@ -126,9 +189,10 @@ class StateManager:
             self.state.world.last_actions = list(delta.actions)
 
         # --- Narrative history ---
-        if delta.narrative:
-            self.state.world.narrative_history.append(delta.narrative)
-        self.state.world.turn_count += 1
+        if record_turn:
+            if delta.narrative:
+                self.state.world.narrative_history.append(delta.narrative)
+            self.state.world.turn_count += 1
 
         return self.state
 

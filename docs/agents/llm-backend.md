@@ -5,12 +5,30 @@ Owns: LLM provider abstraction, streaming, retry, configuration.
 ## Architecture
 
 ```
-Settings (core/config.py)           ← provider + all llm_* fields
-  └── LLMBackend protocol           ← core/backends/__init__.py
-        └── MLXOpenAIEngine         ← core/backends/mlx.py (concrete impl)
-              └── GameService       ← core/service.py (retry wrapper)
-                    └── App._process_input()  ← tui/app.py (event consumer)
+Settings (core/config.py)           ← provider + all llm_* fields + lens_* fields
+  ├── LLMBackend protocol           ← core/backends/__init__.py
+  │     └── OpenAICompatibleEngine  ← core/backends/openai_compatible.py (concrete LLM impl)
+  │           └── GameService       ← core/service.py (retry wrapper)
+  │                 └── App._process_input()  ← tui/app.py (event consumer)
+  └── ImageBackend protocol         ← core/backends/__init__.py
+        └── LensImageBackend        ← core/backends/lens.py (image generation)
+              └── App._handle_showme()  ← tui/app.py (/showme command)
 ```
+
+## Providers
+
+`OpenAICompatibleEngine` (`core/backends/openai_compatible.py`) is provider-agnostic —
+it just speaks the OpenAI-compatible `/chat/completions` SSE protocol using
+`Settings.llm_base_url` / `llm_api_key` / `llm_model`. `create_llm_backend(settings)`
+in `core/backends/__init__.py` is the single factory used by the TUI to build it;
+all providers currently resolve to the same engine class.
+
+`LLM_PROVIDER_PRESETS` (`core/backends/__init__.py`) holds default
+base URL/API key/model for each selectable `llm_provider`: `"mlx"` (local MLX
+server), `"deepseek"` (DeepSeek's OpenAI-compatible API), and `"custom"` (blank,
+user-supplied OpenAI-compatible endpoint). The Settings screen
+(`tui/screens/settings.py`) lets the user pick a provider and auto-fills these
+fields from the preset, without clobbering manually-edited values.
 
 ## Protocol contract (`LLMBackend.generate`)
 
@@ -46,9 +64,21 @@ After `error` or a successful `delta` the generator terminates.
 | File | Responsibility |
 |---|---|
 | `core/config.py` | `Settings` model — `llm_provider`, `llm_base_url`, `llm_api_key`, `llm_model`, `llm_temperature`, `llm_max_tokens`, `llm_timeout`, `retry_attempts`, `retry_backoff_base`, `narrative_delimiter`, `narrative_chunk_size`, `config_dir`, `save()`/`load()` |
-| `core/backends/__init__.py` | `LLMBackend` protocol — the interface contract every provider must satisfy |
-| `core/backends/mlx.py` | `MLXOpenAIEngine` — OpenAI-compatible SSE streaming via aiohttp, `_extract_json()` (regex-based), `_parse_delta()`, `cancel()` |
+| `core/backends/__init__.py` | `LLMBackend` protocol — text generation contract; `ImageBackend` protocol — image generation contract; `LLM_PROVIDER_PRESETS` — per-provider defaults; `create_llm_backend(settings)` — backend factory |
+| `core/backends/openai_compatible.py` | `OpenAICompatibleEngine` — generic OpenAI-compatible SSE streaming via aiohttp, `_extract_json()` (regex-based), `_parse_delta()`, `cancel()` |
+| `core/backends/lens.py` | `LensImageBackend` — calls LAN Lens server `/generate` and `/health` endpoints via aiohttp, `save_image()` |
 | `core/service.py` | `GameService` — retry loop with exponential backoff, catches `aiohttp.ClientError \| asyncio.TimeoutError \| OSError` |
+
+## Image backend contract (`ImageBackend`)
+
+```
+async def generate(prompt: str, width: int = 512, height: int = 512, steps: int = 20) -> bytes
+async def health() -> dict
+```
+
+`generate()` returns raw PNG bytes. `health()` returns `{"loaded": bool, "load_time_s": float}`.
+
+Used by the `/showme` command in the TUI.  Settings fields: `lens_base_url`, `lens_enabled`, `lens_default_width`, `lens_default_height`, `lens_default_steps`, `lens_output_dir`.
 
 ## Audit checklist
 

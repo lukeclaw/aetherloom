@@ -78,6 +78,12 @@ rpg_framework/
 ### In Progress
 - [x] Test with real MLX server (gemma-4-31b-it-4bit on Mac)
 - [x] Add streaming narrative (token-by-token display instead of wait-for-all)
+- [x] Add OpenRouter as a provider (presets, key resolution, fallback models)
+- [x] **Play a real OpenRouter turn.** Done — minimax/minimax-m3 holds the
+      `---JSON---` contract 3/3, checked with `rpg_framework/check_prompt.py`
+- [ ] Confirm streaming, `reasoning: none` and the `lean` prompt profile
+      against the live API rather than a local SSE harness
+- [ ] Compare 2-3 OpenRouter models on the same save for narrative quality
 - [ ] Add difficulty/playstyle configuration UI
 - [ ] Add image pipeline (optional ASCII art pane)
 

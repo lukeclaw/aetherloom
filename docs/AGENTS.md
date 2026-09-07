@@ -11,7 +11,7 @@ User input (Enter or action selected)
     → command routing (12-way if/elif)
     → PromptCompiler.compile(state, input)    [core/compiler.py]
     → GameService.execute_turn(compiled)      [core/service.py]
-      → MLXOpenAIEngine.generate()            [core/backends/mlx.py]
+      → OpenAICompatibleEngine.generate()     [core/backends/openai_compatible.py]
         → streams thinking/narrative tokens
       → retry loop (3 attempts, exponential backoff)
       → yields events: attempt/thinking/narrative/delta/retry/error
@@ -45,8 +45,16 @@ Pydantic models for the entire game domain:
 
 ### `core/state.py`
 **`StateManager`** — holds the single `GameState` instance. `apply_delta()`
-mutates state in place with clamping. `save()`/`load()` serializes to
-`~/.aetherloom/saves/{slot}.json`.
+mutates state in place with clamping; its `record_turn` flag is False for
+/ask and the config commands, which must not advance `turn_count` or append
+to `narrative_history`. `save()`/`load()` serializes to
+`~/.aetherloom/saves/{slot}.json`, and `load()` clamps vitals back into range.
+
+`checkpoint()`/`rollback()` back /undo and /reroll. A checkpoint is a deep
+copy of `GameState` plus the input that produced the turn, taken before the
+turn's `Turn` is appended so a failed turn's placeholder rolls back too.
+Capped at `HISTORY_LIMIT` and held in memory only — undo does not survive a
+reload.
 
 ### `core/compiler.py`
 **`PromptCompiler`** — loads system prompt templates from
@@ -56,8 +64,21 @@ Methods: `compile()`, `compile_equipment()`, `compile_skills()`,
 
 ### `core/backends/`
 **`LLMBackend`** protocol in `__init__.py` — the interface contract. Current
-implementation: **`MLXOpenAIEngine`** in `mlx.py` — OpenAI-compatible SSE
+implementation: **`OpenAICompatibleEngine`** in `openai_compatible.py` — generic OpenAI-compatible SSE
 streaming over aiohttp, `cancel()` support, regex-based JSON extraction.
+`LLMAuthError` marks rejections retrying cannot fix (401/403/404, bad model).
+
+Providers are presets over the same engine: `openrouter` (default), `mlx`,
+`deepseek`, `custom`. Keys resolve config → env var → macOS keychain via
+`Settings.resolved_api_key()`.
+
+OpenRouter has played real turns on `minimax/minimax-m3`, holding the
+two-part prompt contract 3/3 (see
+[openrouter.md](openrouter.md#verification-status)). Streaming against a live
+OpenRouter response, the reasoning-effort setting and the `lean` prompt
+profile are still unconfirmed in practice — check
+`rpg_framework/check_prompt.py` against the debug log before claiming any of
+them work.
 
 ### `core/service.py`
 **`GameService`** — wraps `LLMBackend.generate()` with a retry loop. Yields
@@ -117,10 +138,15 @@ Run all at once: `opencode audit` after committing changes.
 - Enter posts `ActionSelected` → feeds to `_process_input()`
 
 ### Cancellation
-- `MLXOpenAIEngine.cancel()` closes the active aiohttp response
+- `OpenAICompatibleEngine.cancel()` closes the active aiohttp response
 - `App.action_quit()` calls `cancel()` then `self.exit()`
 
 ### Error recovery
 - 3 retry attempts with exponential backoff (2s, 4s)
+- `LLMAuthError` skips the retries and reports at once — a bad key or unknown
+  model fails identically every time
+- HTTP status is checked before the stream is read. Skipping that check was a
+  real bug: error responses parsed as valid SSE and produced a silent empty turn
+- The provider's own error text is shown, not a generic "failed to reach LLM"
 - On final failure: `_last_failed_input` set, "↻ Retry connection" action shown
 - Autosave only written on successful delta — no corruption on failure
