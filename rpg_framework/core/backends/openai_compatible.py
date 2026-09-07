@@ -17,6 +17,102 @@ OPENROUTER_TITLE = "Aetherloom"
 PERMANENT_STATUSES = {400, 401, 402, 403, 404}
 
 
+# Models get the state object slightly wrong in a handful of predictable ways:
+# a code fence wrapped around it, a trailing comma, a missing comma between two
+# fields, or a reply that stopped mid-object. Each of those used to lose the
+# whole turn's state — every stat change, the quest, and the suggested actions
+# — while the prose still arrived, so the turn looked fine and the actions pane
+# was simply empty. The parser now repairs what it can and says what it did.
+_FENCE_RE = re.compile(r"```(?:json)?", re.IGNORECASE)
+_TRAILING_COMMA_RE = re.compile(r",(\s*[}\]])")
+_MISSING_COMMA_RE = re.compile(
+    r'((?:[}\]"\d]|true|false|null))(\s*\n\s*)("[^"\n]*"\s*:)'
+)
+_TRAILING_COMMA_END_RE = re.compile(r",\s*$")
+_DANGLING_KEY_RE = re.compile(r',?\s*"[^"]*"\s*:\s*$')
+_ACTIONS_RE = re.compile(r'"actions"\s*:\s*(\[[^\]]*\])')
+
+
+def _object_span(text: str) -> str:
+    r"""The widest brace-delimited span, or the tail from `{` if never closed.
+
+    `re.search(r"\{.*\}")` found nothing at all when a reply was truncated,
+    because there was no closing brace to anchor on.
+    """
+    start = text.find("{")
+    if start < 0:
+        return ""
+    end = text.rfind("}")
+    return text[start:end + 1] if end > start else text[start:]
+
+
+def _repair_punctuation(text: str) -> str:
+    """Fix the comma mistakes models make between fields.
+
+    A trailing comma before a closing bracket, and — the one seen in the wild
+    — a missing comma between a finished value and the next `"key":`.
+    """
+    text = _TRAILING_COMMA_RE.sub(r"\1", text)
+    return _MISSING_COMMA_RE.sub(r"\1,\2\3", text)
+
+
+def _close_open_brackets(text: str) -> str:
+    """Close a truncated object so the fields that did arrive still parse.
+
+    Whatever was cut off is lost, but everything before the cut is kept.
+    """
+    stack = []
+    in_string = False
+    escaped = False
+    string_start = -1
+    for i, ch in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+            string_start = i
+        elif ch in "{[":
+            stack.append(ch)
+        elif ch in "}]" and stack:
+            stack.pop()
+    if not stack and not in_string:
+        return text
+    if in_string:
+        # Drop the half-written value rather than closing the quote around it.
+        # Closing it kept fragments, and a suggested action reading "wai"
+        # is worse than one fewer action.
+        text = text[:string_start]
+    text = _TRAILING_COMMA_END_RE.sub("", text)
+    text = _DANGLING_KEY_RE.sub("", text)
+    for ch in reversed(stack):
+        text += "}" if ch == "{" else "]"
+    return text
+
+
+def _salvage_actions(text: str) -> list[str]:
+    """Last resort: pull just the suggested actions from unreadable state.
+
+    Losing the stat changes is survivable; leaving the player with no moves
+    and no explanation is not.
+    """
+    match = _ACTIONS_RE.search(text)
+    if not match:
+        return []
+    try:
+        value = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
 class OpenAICompatibleEngine:
     """Generic LLM backend for OpenAI-compatible chat-completions APIs.
 
@@ -36,6 +132,8 @@ class OpenAICompatibleEngine:
     def __init__(self, settings: Settings):
         self.settings = settings
         self._current_response = None
+        self._parse_note = ""
+        self._parse_lossy = False
 
     def cancel(self):
         if self._current_response is not None and not self._current_response.closed:
@@ -46,12 +144,47 @@ class OpenAICompatibleEngine:
         return "openrouter.ai" in self.settings.llm_base_url
 
     def _extract_json(self, text: str) -> dict:
-        json_match = re.search(r"\{.*\}", text, re.DOTALL)
-        if json_match:
+        """Parse the state object, repairing the mistakes models actually make.
+
+        Sets `_parse_note` to a short description of what went wrong, and
+        `_parse_lossy` when state was genuinely lost rather than just tidied,
+        so the turn can report it instead of silently dropping every change.
+        """
+        self._parse_note = ""
+        self._parse_lossy = False
+        span = _object_span(_FENCE_RE.sub("", text))
+        if not span:
+            self._parse_note = "the model returned no state for this turn"
+            self._parse_lossy = True
+            return {}
+
+        repaired = _repair_punctuation(span)
+        attempts = (
+            (span, "", False),
+            (repaired, "the model's state had a punctuation error", False),
+            (
+                _close_open_brackets(repaired),
+                "the model's state was cut off partway through",
+                True,
+            ),
+        )
+        for candidate, note, lossy in attempts:
             try:
-                return json.loads(json_match.group())
+                data = json.loads(candidate)
             except json.JSONDecodeError:
-                return {}
+                continue
+            if isinstance(data, dict):
+                self._parse_note = note
+                self._parse_lossy = lossy
+                return data
+
+        actions = _salvage_actions(span)
+        if actions:
+            self._parse_note = "only the suggested actions survived the model's state"
+            self._parse_lossy = True
+            return {"actions": actions}
+        self._parse_note = "the model's state could not be read"
+        self._parse_lossy = True
         return {}
 
     def _parse_delta(self, json_data: dict) -> StateDelta:
@@ -236,7 +369,12 @@ class OpenAICompatibleEngine:
             f.write(
                 f"\n{'='*80}\n[MODEL] requested={cfg.llm_model} served={served_by or 'unknown'}\n"
                 f"[RAW LLM OUTPUT]\n{full_text}\n\n"
+                f"[PARSE] {self._parse_note or 'clean'}\n"
                 f"[EXTRACTED JSON]\n{json.dumps(json_data, indent=2)}\n"
             )
+        # Only tell the player when state was actually lost. A repair that
+        # recovered everything is a log entry, not an interruption.
+        if self._parse_lossy:
+            yield {"warning": self._parse_note}
         delta = self._parse_delta(json_data)
         yield {"delta": delta}
