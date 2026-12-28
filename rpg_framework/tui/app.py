@@ -236,15 +236,23 @@ class App(TextualApp):
         prompt.value = ""
 
         stripped = user_input.strip()
+        cmd_word = stripped.split()[0] if stripped.startswith("/") else ""
 
-        is_ask = stripped.startswith("/ask")
+        is_ask = cmd_word == "/ask"
+        is_config = cmd_word in ("/difficulty", "/playstyle", "/name")
         saved_actions = []
 
         if is_ask:
+            question = stripped[len(cmd_word):].strip()
+            if not question:
+                narrative.add_system_event("[dim italic]Usage: /ask <question>[/dim italic]")
+                return
             saved_actions = list(self._get_actions().actions) if self._get_actions().actions else []
-            compiled = self.compiler.compile_ask(self.state_manager.get_state(), stripped[len("/ask"):].strip())
+            compiled = self.compiler.compile_ask(self.state_manager.get_state(), question)
+        elif is_config:
+            saved_actions = list(self._get_actions().actions) if self._get_actions().actions else []
 
-        if not is_ask and not stripped.startswith("/showme"):
+        if not is_ask and not is_config and cmd_word != "/showme":
             self._get_actions().set_actions([])
 
         if stripped in ("/", "/help"):
@@ -267,36 +275,49 @@ class App(TextualApp):
             narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
             return
 
-        if stripped.startswith("/showme"):
+        if cmd_word == "/showme":
             description = stripped[len("/showme"):].strip()
             await self._handle_showme(description)
             return
 
-        if stripped.startswith("/equipment"):
+        if cmd_word == "/equipment":
             command = stripped[len("/equipment"):].strip()
+            if not command:
+                narrative.add_system_event("[dim italic]Usage: /equipment <action>[/dim italic]")
+                return
             try:
                 compiled = self.compiler.compile_equipment(self.state_manager.get_state(), command)
             except KeyError:
                 narrative.add_system_event("[dim italic]Equipment template error. Try again later.[/dim italic]")
                 return
             narrative.add_system_event("[dim]Managing equipment...[/dim]")
-        elif stripped.startswith("/skills"):
+        elif cmd_word == "/skills":
             command = stripped[len("/skills"):].strip()
+            if not command:
+                narrative.add_system_event("[dim italic]Usage: /skills <action>[/dim italic]")
+                return
             try:
                 compiled = self.compiler.compile_skills(self.state_manager.get_state(), command)
             except KeyError:
                 narrative.add_system_event("[dim italic]Skills template error. Try again later.[/dim italic]")
                 return
             narrative.add_system_event("[dim]Managing skills...[/dim]")
-        elif stripped.startswith(("/difficulty", "/playstyle", "/name")):
-            command = stripped[len(stripped.split()[0]):].strip()
+        elif cmd_word in ("/difficulty", "/playstyle", "/name"):
+            arg = stripped[len(cmd_word):].strip()
+            if not arg:
+                narrative.add_system_event(f"[dim italic]Usage: {escape(cmd_word)} <value>[/dim italic]")
+                return
+            # Preserve which command the user invoked so values like
+            # "/name Hard" are not misread as difficulty changes.
+            field_label = {"/difficulty": "difficulty", "/playstyle": "playstyle", "/name": "character_name"}[cmd_word]
+            command = f"Set {field_label} to: {arg}"
             try:
                 compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
             except KeyError:
                 narrative.add_system_event("[dim italic]Config template error. Try again later.[/dim italic]")
                 return
             narrative.add_system_event("[dim]Updating configuration...[/dim]")
-        elif stripped.startswith("/save"):
+        elif cmd_word == "/save":
             slot = stripped[len("/save"):].strip()
             try:
                 if slot:
@@ -310,7 +331,7 @@ class App(TextualApp):
             except (OSError, PermissionError) as e:
                 narrative.add_system_event(f"[bold red]Save failed: {escape(str(e))}[/bold red]")
             return
-        elif stripped.startswith("/load"):
+        elif cmd_word == "/load":
             slot = stripped[len("/load"):].strip()
             if not slot:
                 narrative.add_system_event(
@@ -356,7 +377,7 @@ class App(TextualApp):
             else:
                 narrative.add_system_event("[dim]You are carrying nothing.[/dim]")
             return
-        elif stripped.startswith("/delete"):
+        elif cmd_word == "/delete":
             slot = stripped[len("/delete"):].strip()
             if not slot:
                 narrative.add_system_event(
@@ -417,9 +438,8 @@ class App(TextualApp):
                 narrative.add_system_event("[dim italic]Prompt template error. Try again later.[/dim italic]")
                 return
 
-        no_phrase = is_ask or any(
-            stripped.startswith(cmd)
-            for cmd in ("/equipment", "/skills", "/difficulty", "/playstyle", "/name")
+        no_phrase = is_ask or cmd_word in (
+            "/equipment", "/skills", "/difficulty", "/playstyle", "/name"
         )
 
         if is_ask:
@@ -459,6 +479,8 @@ class App(TextualApp):
                 narrative.flush_thinking()
                 narrative.flush_narrative()
                 delta = event["delta"]
+                if is_ask or is_config:
+                    delta.actions = []
                 current_turn.narrative = delta.narrative
                 current_turn.thinking = thinking_buffer
                 self.state_manager.apply_delta(delta, record_turn=is_story_turn)
@@ -467,7 +489,7 @@ class App(TextualApp):
                     narrative.add_location_header(delta.location_change)
                 if not is_ask:
                     narrative.add_turn_separator()
-                if not is_ask:
+                if not is_ask and not is_config:
                     # apply_delta() leaves last_actions alone when the turn
                     # brought none, so a turn whose state failed to parse
                     # keeps the previous turn's moves on offer instead of
@@ -484,6 +506,14 @@ class App(TextualApp):
             elif "error" in event:
                 error_occurred = True
                 current_turn.thinking = thinking_buffer
+                # Remove the failed turn placeholder and its checkpoint so a
+                # subsequent turn never inherits a phantom empty entry.
+                if is_story_turn:
+                    turns = self.state_manager.get_state().world.turns
+                    if turns and turns[-1] is current_turn:
+                        turns.pop()
+                    if self.state_manager.can_rollback():
+                        self.state_manager.rollback()
                 elapsed = time.monotonic() - self._query_start_time
                 self._stop_query_timer()
                 self._set_status(f"[bold red]\u2716 Failed after {elapsed:.1f}s[/bold red]")
@@ -498,5 +528,5 @@ class App(TextualApp):
         if not error_occurred:
             self._stop_query_timer()
             self._set_status(self.STATUS_IDLE)
-        if is_ask and saved_actions:
+        if (is_ask or is_config) and saved_actions:
             self._get_actions().set_actions(saved_actions)

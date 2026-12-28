@@ -16,7 +16,7 @@ SEPARATOR = "=" * 80
 
 
 def load_blocks(path: str):
-    with open(path) as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         raw = f.read()
     for block in raw.split(SEPARATOR):
         if "[RAW LLM OUTPUT]" not in block or "[EXTRACTED JSON]" not in block:

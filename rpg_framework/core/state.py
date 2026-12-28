@@ -65,14 +65,14 @@ class StateManager:
     def save(self, slot: str) -> Path:
         self._ensure_save_dir()
         path = self.SAVE_DIR / f"{slot}.json"
-        path.write_text(self.state.model_dump_json(indent=2))
+        path.write_text(self.state.model_dump_json(indent=2), encoding="utf-8")
         return path
 
     def load(self, slot: str):
         path = self.SAVE_DIR / f"{slot}.json"
         if not path.exists():
             raise FileNotFoundError(f"Save '{slot}' not found")
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         self.state = GameState.model_validate(data)
         self._clamp_vitals()
         if not self.state.world.turns and self.state.world.narrative_history:
@@ -113,11 +113,11 @@ class StateManager:
         if delta.character_name is not None:
             self.state.character.name = delta.character_name
 
-        # --- Level & max stat caps ---
-        self.state.character.level += delta.level_change
-        self.state.character.max_health += delta.max_health_change
-        self.state.character.max_mana += delta.max_mana_change
-        self.state.character.max_stamina += delta.max_stamina_change
+        # --- Level & max stat caps (clamped to valid schema minimums) ---
+        self.state.character.level = max(1, self.state.character.level + delta.level_change)
+        self.state.character.max_health = max(1, self.state.character.max_health + delta.max_health_change)
+        self.state.character.max_mana = max(1, self.state.character.max_mana + delta.max_mana_change)
+        self.state.character.max_stamina = max(1, self.state.character.max_stamina + delta.max_stamina_change)
 
         # --- Core vitals (clamped to current maxes) ---
         self.state.character.health = max(
@@ -129,14 +129,14 @@ class StateManager:
         self.state.character.stamina = max(
             0, min(self.state.character.max_stamina, self.state.character.stamina + delta.stamina_change)
         )
-        self.state.character.xp += delta.xp_gained
+        self.state.character.xp = max(0, self.state.character.xp + delta.xp_gained)
 
         # --- Location / encounter ---
         if delta.location_change is not None:
             self.state.world.current_location = delta.location_change
         if delta.location_description is not None:
             self.state.world.location_description = delta.location_description
-        if delta.active_encounter is not None:
+        if "active_encounter" in delta.model_fields_set:
             self.state.world.active_encounter = delta.active_encounter
 
         # --- Inventory (incremental) ---
@@ -165,8 +165,8 @@ class StateManager:
         if delta.status_effects is not None:
             self.state.character.status_effects = delta.status_effects
 
-        # --- Quest ---
-        if delta.current_quest is not None:
+        # --- Quest (use model_fields_set so explicit JSON null clears it) ---
+        if "current_quest" in delta.model_fields_set:
             self.state.world.current_quest = delta.current_quest
 
         # --- Key facts (incremental) ---

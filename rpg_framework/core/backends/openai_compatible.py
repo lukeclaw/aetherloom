@@ -1,3 +1,4 @@
+import codecs
 import json
 import os
 import re
@@ -271,13 +272,15 @@ class OpenAICompatibleEngine:
         delim_pos = -1
         delim = cfg.narrative_delimiter
         timeout = aiohttp.ClientTimeout(total=cfg.llm_timeout)
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        stream_done = False
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(url, json=payload, headers=headers) as resp:
                 await self._raise_for_status(resp)
                 self._current_response = resp
                 try:
                     async for chunk in resp.content.iter_chunked(1024):
-                        buffer += chunk.decode("utf-8")
+                        buffer += decoder.decode(chunk)
                         while "\n" in buffer:
                             line, buffer = buffer.split("\n", 1)
                             line = line.strip()
@@ -285,6 +288,7 @@ class OpenAICompatibleEngine:
                                 continue
                             data = line[5:]
                             if data.strip() == "[DONE]":
+                                stream_done = True
                                 break
                             try:
                                 chunk_data = json.loads(data)
@@ -302,7 +306,8 @@ class OpenAICompatibleEngine:
                                     f"stream error from {cfg.llm_model}: {detail}"
                                 )
                             served_by = chunk_data.get("model") or served_by
-                            delta = chunk_data.get("choices", [{}])[0].get("delta", {})
+                            choices = chunk_data.get("choices") or [{}]
+                            delta = choices[0].get("delta", {})
                             # OpenRouter normalizes reasoning to "reasoning";
                             # DeepSeek and MLX use "reasoning_content".
                             reasoning = (
@@ -329,6 +334,9 @@ class OpenAICompatibleEngine:
                                 if safe_end > emitted:
                                     yield {"narrative": full_text[emitted:safe_end]}
                                     emitted = safe_end
+                        if stream_done:
+                            break
+                    buffer += decoder.decode(b"", final=True)
                 finally:
                     self._current_response = None
 
@@ -365,7 +373,7 @@ class OpenAICompatibleEngine:
                 yield {"narrative": narrative_text[i:i + cfg.narrative_chunk_size]}
 
         debug_log = os.path.expanduser(cfg.debug_log)
-        with open(debug_log, "a") as f:
+        with open(debug_log, "a", encoding="utf-8") as f:
             f.write(
                 f"\n{'='*80}\n[MODEL] requested={cfg.llm_model} served={served_by or 'unknown'}\n"
                 f"[RAW LLM OUTPUT]\n{full_text}\n\n"
