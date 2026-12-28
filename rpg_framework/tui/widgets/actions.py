@@ -43,12 +43,14 @@ class ActionsPane(Static):
         lines = []
         for i, action in enumerate(self.actions):
             label = escape(action)
+            badge = f"[{i + 1}]" if i < 9 else " • "
             if i == self.highlighted_index:
-                lines.append(f"[reverse]  \u25b8 {label}[/reverse]")
+                lines.append(f"[reverse] ▸ {badge} {label} [/reverse]")
             else:
-                lines.append(f"    {label}")
+                lines.append(f"  [dim]{badge}[/dim] {label}")
         lines.append("")
-        lines.append("[dim]  \u2191/\u2193 navigate \u00b7 Enter select[/dim]")
+        count = min(len(self.actions), 9)
+        lines.append(f"[dim]  1–{count} quick pick · ↑/↓ navigate · Enter select[/dim]")
         self.update("\n".join(lines))
 
     def on_key(self, event: Key) -> None:

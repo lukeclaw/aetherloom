@@ -5,6 +5,56 @@ from pathlib import Path
 from rpg_framework.core.schema import GameState, StateDelta, Turn
 
 
+def format_delta_summary(delta: StateDelta) -> str:
+    """Build a compact plain-text summary of mechanical changes from a turn."""
+    parts: list[str] = []
+
+    def _signed(val: int, label: str):
+        if val > 0:
+            parts.append(f"+{val} {label}")
+        elif val < 0:
+            parts.append(f"\u2212{abs(val)} {label}")
+
+    _signed(delta.level_change, "Lv")
+    _signed(delta.max_health_change, "Max HP")
+    _signed(delta.max_mana_change, "Max MP")
+    _signed(delta.max_stamina_change, "Max STM")
+    _signed(delta.health_change, "HP")
+    _signed(delta.mana_change, "MP")
+    _signed(delta.stamina_change, "STM")
+    _signed(delta.xp_gained, "XP")
+
+    if delta.inventory_added is not None:
+        items = delta.inventory_added if isinstance(delta.inventory_added, list) else [delta.inventory_added]
+        for item in items:
+            qty = f" x{item.quantity}" if item.quantity > 1 else ""
+            parts.append(f"+ {item.name}{qty}")
+    if delta.inventory_removed is not None:
+        parts.append(f"\u2212 {delta.inventory_removed}")
+
+    if delta.status_effect_added is not None:
+        parts.append(f"+ {delta.status_effect_added.name}")
+    if delta.status_effect_removed is not None:
+        parts.append(f"\u2212 {delta.status_effect_removed}")
+
+    if "current_quest" in delta.model_fields_set:
+        if delta.current_quest is None:
+            parts.append("Quest cleared")
+        elif delta.current_quest.completed:
+            parts.append(f"\u2713 {delta.current_quest.title}")
+        else:
+            parts.append(f"\u25cb {delta.current_quest.title}")
+
+    if delta.key_facts_added is not None:
+        facts = delta.key_facts_added if isinstance(delta.key_facts_added, list) else [delta.key_facts_added]
+        if len(facts) == 1:
+            parts.append("+ Fact noted")
+        elif facts:
+            parts.append(f"+ {len(facts)} facts noted")
+
+    return " \u00b7 ".join(parts)
+
+
 class StateManager:
     """Source of truth for the game session. Handles state mutations via deltas."""
 
@@ -139,9 +189,14 @@ class StateManager:
         if "active_encounter" in delta.model_fields_set:
             self.state.world.active_encounter = delta.active_encounter
 
-        # --- Inventory (incremental) ---
+        # --- Inventory (accept single item or list) ---
         if delta.inventory_added is not None:
-            self.state.character.inventory.append(delta.inventory_added)
+            added_items = (
+                delta.inventory_added
+                if isinstance(delta.inventory_added, list)
+                else [delta.inventory_added]
+            )
+            self.state.character.inventory.extend(added_items)
         if delta.inventory_removed is not None:
             self.state.character.inventory = [
                 item for item in self.state.character.inventory
@@ -169,9 +224,16 @@ class StateManager:
         if "current_quest" in delta.model_fields_set:
             self.state.world.current_quest = delta.current_quest
 
-        # --- Key facts (incremental) ---
-        if delta.key_facts_added is not None and delta.key_facts_added not in self.state.world.key_facts:
-            self.state.world.key_facts.append(delta.key_facts_added)
+        # --- Key facts (accept single fact or list) ---
+        if delta.key_facts_added is not None:
+            added_facts = (
+                delta.key_facts_added
+                if isinstance(delta.key_facts_added, list)
+                else [delta.key_facts_added]
+            )
+            for fact in added_facts:
+                if fact and fact not in self.state.world.key_facts:
+                    self.state.world.key_facts.append(fact)
         if delta.key_facts_removed is not None:
             self.state.world.key_facts = [
                 fact for fact in self.state.world.key_facts

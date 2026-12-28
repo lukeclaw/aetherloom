@@ -12,32 +12,27 @@ from rpg_framework.core.compiler import PromptCompiler
 from rpg_framework.core.config import Settings
 from rpg_framework.core.backends import create_llm_backend
 from rpg_framework.core.backends.lens import LensImageBackend
-from rpg_framework.core.schema import Turn
+from rpg_framework.core.schema import DifficultyLevel, Playstyle, Turn
 from rpg_framework.core.service import GameService
-from rpg_framework.core.state import StateManager
+from rpg_framework.core.state import StateManager, format_delta_summary
 from rpg_framework.tui.widgets.narrative import NarrativePane
 from rpg_framework.tui.widgets.prompt import PromptInput
 from rpg_framework.tui.widgets.stat_pane import StatPane
 from rpg_framework.tui.widgets.actions import ActionsPane
+from rpg_framework.tui.screens.settings import SettingsScreen
 from rpg_framework.tui.screens.title import TitleScreen
 
 
 THINKING_PHRASES = [
-    "The wind is whispering your story...",
-    "Ancient spirits are watching...",
-    "Fate is being woven...",
-    "Nanobots are crafting...",
-    "Synthesizing your trek...",
-    "Quantum processors computing...",
+    "The wind whispers what comes next...",
+    "Fate turns a page...",
     "Weaving possibilities...",
     "Charting your course...",
-    "Reality is shifting...",
-    "The void contemplates...",
-    "Threads of destiny align...",
-    "Silicon dreams crystallizing...",
-    "Echoes ripple through time...",
-    "Consensus emerges from chaos...",
+    "Shadows lengthen as the scene shifts...",
+    "Threads of consequence align...",
+    "Echoes settle into silence...",
     "Your tale takes shape...",
+    "The world holds its breath...",
 ]
 
 
@@ -45,6 +40,12 @@ class App(TextualApp):
     """Main Textual application for the RPG framework."""
 
     CSS_PATH = "layout.tcss"
+    BINDINGS = [
+        ("ctrl+s", "quick_save", "Save"),
+        ("ctrl+z", "undo_turn", "Undo"),
+        ("ctrl+r", "reroll_turn", "Reroll"),
+        ("f2", "open_settings", "Settings"),
+    ]
 
     def __init__(self):
         super().__init__()
@@ -72,6 +73,10 @@ class App(TextualApp):
                 yield StatPane(id="stat-content")
         yield ActionsPane(id="actions")
         yield PromptInput(id="prompt")
+        yield Static(
+            "Ctrl+S save  ·  Ctrl+Z undo  ·  Ctrl+R reroll  ·  F2 settings  ·  Ctrl+Q quit",
+            id="keyhints",
+        )
 
     def on_mount(self):
         self.set_timer(1, self._update_stats)
@@ -95,6 +100,22 @@ class App(TextualApp):
         self.engine.cancel()
         self.state_manager.save(self.current_slot)
         self.exit()
+
+    def action_quick_save(self) -> None:
+        if len(self.screen_stack) == 1:
+            self.call_later(self._process_input, "/save")
+
+    def action_undo_turn(self) -> None:
+        if len(self.screen_stack) == 1:
+            self.call_later(self._process_input, "/undo")
+
+    def action_reroll_turn(self) -> None:
+        if len(self.screen_stack) == 1:
+            self.call_later(self._process_input, "/reroll")
+
+    def action_open_settings(self) -> None:
+        if len(self.screen_stack) == 1:
+            self.push_screen(SettingsScreen())
 
     def _set_status(self, text: str):
         self.query_one("#status", Static).update(text)
@@ -252,27 +273,48 @@ class App(TextualApp):
         elif is_config:
             saved_actions = list(self._get_actions().actions) if self._get_actions().actions else []
 
-        if not is_ask and not is_config and cmd_word != "/showme":
+        if not is_ask and not is_config and cmd_word not in ("/showme", "/settings", "/title", "/facts", "/inventory", "/stories", "/save", "/help", "/"):
             self._get_actions().set_actions([])
 
         if stripped in ("/", "/help"):
             narrative.add_system_event("[bold]Available commands:[/bold]")
             narrative.add_system_event("  [bold]/equipment[/bold] [dim]— manage gear (equip/unequip)[/dim]")
             narrative.add_system_event("  [bold]/skills[/bold] [dim]— learn or manage skills[/dim]")
-            narrative.add_system_event("  [bold]/difficulty[/bold] [dim]— change game difficulty[/dim]")
-            narrative.add_system_event("  [bold]/playstyle[/bold] [dim]— change playstyle[/dim]")
-            narrative.add_system_event("  [bold]/name[/bold] [dim]— rename your character[/dim]")
+            narrative.add_system_event("  [bold]/inventory[/bold] [dim]— list what you are carrying[/dim]")
+            narrative.add_system_event("  [bold]/facts[/bold] [dim]— view all remembered journal facts[/dim]")
+            narrative.add_system_event("  [bold]/difficulty <level>[/bold] [dim]— easy, normal, hard, hardcore[/dim]")
+            narrative.add_system_event("  [bold]/playstyle <style>[/bold] [dim]— immersive_sim, narrative_driven, tactical, speed_run[/dim]")
+            narrative.add_system_event("  [bold]/name <name>[/bold] [dim]— rename your character (instant)[/dim]")
             narrative.add_system_event("  [bold]/save [slot][/bold] [dim]— save current story[/dim]")
             narrative.add_system_event("  [bold]/load [slot][/bold] [dim]— load a saved story[/dim]")
-            narrative.add_system_event("  [bold]/inventory[/bold] [dim]— list what you are carrying[/dim]")
             narrative.add_system_event("  [bold]/stories[/bold] [dim]— list saved stories[/dim]")
             narrative.add_system_event("  [bold]/delete [slot][/bold] [dim]— delete a save[/dim]")
             narrative.add_system_event("  [bold]/new[/bold] [dim]— start a new story[/dim]")
             narrative.add_system_event("  [bold]/reroll[/bold] [dim]— take back the last turn and play it again[/dim]")
             narrative.add_system_event("  [bold]/undo[/bold] [dim]— take back the last turn[/dim]")
             narrative.add_system_event("  [bold]/ask [question][/bold] [dim]— ask about your surroundings[/dim]")
+            narrative.add_system_event("  [bold]/settings[/bold] [dim]— open LLM provider settings (or F2)[/dim]")
+            narrative.add_system_event("  [bold]/title[/bold] [dim]— open the save browser / title screen[/dim]")
             narrative.add_system_event("  [bold]/showme [description][/bold] [dim]— visualize the scene via Lens[/dim]")
-            narrative.add_system_event("  [dim]Or just type anything to play naturally.[/dim]")
+            narrative.add_system_event("  [dim]Or just type anything — or press 1–5 to pick a suggested action.[/dim]")
+            return
+
+        if cmd_word == "/settings":
+            self.push_screen(SettingsScreen())
+            return
+
+        if cmd_word == "/title":
+            self.push_screen(TitleScreen())
+            return
+
+        if cmd_word == "/facts":
+            facts = self.state_manager.get_state().world.key_facts
+            if facts:
+                narrative.add_system_event(f"[bold]Journal ({len(facts)}):[/bold]")
+                for fact in facts:
+                    narrative.add_system_event(f"  [dim]–[/dim] {escape(fact)}")
+            else:
+                narrative.add_system_event("[dim]No journal facts recorded yet.[/dim]")
             return
 
         if cmd_word == "/showme":
@@ -302,21 +344,42 @@ class App(TextualApp):
                 narrative.add_system_event("[dim italic]Skills template error. Try again later.[/dim italic]")
                 return
             narrative.add_system_event("[dim]Managing skills...[/dim]")
-        elif cmd_word in ("/difficulty", "/playstyle", "/name"):
-            arg = stripped[len(cmd_word):].strip()
-            if not arg:
-                narrative.add_system_event(f"[dim italic]Usage: {escape(cmd_word)} <value>[/dim italic]")
+        elif cmd_word == "/name":
+            new_name = stripped[len("/name"):].strip()
+            if not new_name:
+                narrative.add_system_event("[dim italic]Usage: /name <value>[/dim italic]")
                 return
-            # Preserve which command the user invoked so values like
-            # "/name Hard" are not misread as difficulty changes.
-            field_label = {"/difficulty": "difficulty", "/playstyle": "playstyle", "/name": "character_name"}[cmd_word]
-            command = f"Set {field_label} to: {arg}"
-            try:
-                compiled = self.compiler.compile_config(self.state_manager.get_state(), command)
-            except KeyError:
-                narrative.add_system_event("[dim italic]Config template error. Try again later.[/dim italic]")
+            self.state_manager.get_state().character.name = new_name
+            self._update_stats()
+            self.state_manager.save(self.current_slot)
+            narrative.add_system_event(f"[dim]Renamed character to [bold]{escape(new_name)}[/bold].[/dim]")
+            return
+        elif cmd_word == "/difficulty":
+            raw = stripped[len("/difficulty"):].strip().lower()
+            valid = [d.value for d in DifficultyLevel]
+            if raw not in valid:
+                narrative.add_system_event(
+                    f"[dim italic]Usage: /difficulty <{' | '.join(valid)}>[/dim italic]"
+                )
                 return
-            narrative.add_system_event("[dim]Updating configuration...[/dim]")
+            self.state_manager.get_state().config.difficulty = DifficultyLevel(raw)
+            self._update_stats()
+            self.state_manager.save(self.current_slot)
+            narrative.add_system_event(f"[dim]Difficulty set to [bold]{raw}[/bold].[/dim]")
+            return
+        elif cmd_word == "/playstyle":
+            raw = stripped[len("/playstyle"):].strip().lower().replace(" ", "_")
+            valid = [p.value for p in Playstyle]
+            if raw not in valid:
+                narrative.add_system_event(
+                    f"[dim italic]Usage: /playstyle <{' | '.join(valid)}>[/dim italic]"
+                )
+                return
+            self.state_manager.get_state().config.playstyle = Playstyle(raw)
+            self._update_stats()
+            self.state_manager.save(self.current_slot)
+            narrative.add_system_event(f"[dim]Playstyle set to [bold]{raw}[/bold].[/dim]")
+            return
         elif cmd_word == "/save":
             slot = stripped[len("/save"):].strip()
             try:
@@ -483,10 +546,16 @@ class App(TextualApp):
                     delta.actions = []
                 current_turn.narrative = delta.narrative
                 current_turn.thinking = thinking_buffer
+                summary = format_delta_summary(delta) if is_story_turn else ""
+                if is_story_turn:
+                    current_turn.location = delta.location_change or ""
+                    current_turn.summary = summary
                 self.state_manager.apply_delta(delta, record_turn=is_story_turn)
                 self._update_stats()
                 if delta.location_change and not is_ask:
                     narrative.add_location_header(delta.location_change)
+                if summary:
+                    narrative.add_delta_summary(summary)
                 if not is_ask:
                     narrative.add_turn_separator()
                 if not is_ask and not is_config:

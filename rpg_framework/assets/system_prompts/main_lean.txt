@@ -42,13 +42,13 @@ Integers, omit if zero:
 Strings, omit if unchanged:
   character_name, location_change, location_description, active_encounter
 
-Incremental — send just the one thing that changed:
-  inventory_added: {{"name", "quantity", "equipped", "description"}}
+Incremental — send what changed (item/fact can be one entry or a list):
+  inventory_added: {{"name", "quantity", "equipped", "description"}} or list
   inventory_removed: item name
   status_effect_added: {{"name", "duration", "description"}}
   status_effect_removed: effect name
-  key_facts_added: one sentence the story should never forget — a named NPC
-    and their role, a secret, a promise, a lasting consequence
+  key_facts_added: one sentence (or list) the story should never forget — a named
+    NPC and their role, a secret, a promise, a lasting consequence
   key_facts_removed: exact text of a fact that no longer holds
 
 Full replacement — send the complete list including entries that already

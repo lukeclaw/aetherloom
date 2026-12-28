@@ -3,17 +3,20 @@ from textual.widgets import Static
 
 from rpg_framework.core.schema import GameState
 
+BAR_WIDTH = 10
+
+
+def _vital_bar(label: str, current: int, maximum: int, color: str) -> str:
+    maximum = max(1, maximum)
+    ratio = max(0.0, min(1.0, current / maximum))
+    filled = round(ratio * BAR_WIDTH)
+    empty = BAR_WIDTH - filled
+    bar = f"[{color}]{'█' * filled}[/][#c8beae]{'░' * empty}[/]"
+    return f"  {label:<3} {bar} {current:>3d}/{maximum}"
+
 
 class StatPane(Static):
-    """Displays character vitals, inventory, and framework metadata.
-
-    A Static rather than a bare Widget so that update() both stores the
-    content and requests a repaint. The previous version assigned to an
-    attribute and relied on some other event invalidating the screen, and it
-    sat directly in the layout with no way to scroll — a populated character
-    needs about 28 lines, so most of the pane was cut off and unreachable.
-    Its parent is a VerticalScroll; this widget sizes to its content.
-    """
+    """Displays character vitals, inventory, quest, encounter, and key facts."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -31,63 +34,93 @@ class StatPane(Static):
 
         char = self._state.character
         world = self._state.world
+        cfg = self._state.config
+
+        hp_ratio = char.health / max(1, char.max_health)
+        if hp_ratio <= 0.3:
+            hp_color = "#9c3d32"  # brick red
+        elif hp_ratio <= 0.6:
+            hp_color = "#a87028"  # warm amber
+        else:
+            hp_color = "#5a7a4f"  # sage green
 
         lines = [
-            f"[bold]{escape(char.name)}[/bold] • Lv.{char.level}",
+            f"[bold]{escape(char.name)}[/bold] [dim]· Lv.{char.level} · {char.xp} XP[/dim]",
             "",
-            "━ Vitals ━",
-            f"  ❤️  {char.health:3d}/{char.max_health} HP",
-            f"  💎 {char.mana:3d}/{char.max_mana} MP",
-            f"  ⚡ {char.stamina:3d}/{char.max_stamina} STM",
-            f"  ✦ {char.xp} XP",
+            "[bold #6e5a3a]Vitals[/]",
+            _vital_bar("HP", char.health, char.max_health, hp_color),
+            _vital_bar("MP", char.mana, char.max_mana, "#4e6f78"),
+            _vital_bar("STM", char.stamina, char.max_stamina, "#9c7838"),
             "",
         ]
 
-        if char.inventory:
-            lines.append("━ Inventory ━")
-            for item in char.inventory:
-                label = escape(item.name)
-                if item.quantity > 1:
-                    label += f" x{item.quantity}"
-                if item.equipped:
-                    label += " [dim](equipped)[/dim]"
-                lines.append(f"  {label}")
-            lines.append("")
-
-        if char.equipment:
+        if world.active_encounter:
             lines.extend([
-                "━ Equipment ━",
-                *[f"  {escape(e.slot)}: {escape(e.name)}" for e in char.equipment],
-                "",
-            ])
-
-        if char.skills:
-            lines.extend([
-                "━ Skills ━",
-                *[f"  {escape(s.name)} (Lvl.{s.level})" for s in char.skills],
-                "",
-            ])
-
-        if char.status_effects:
-            lines.extend([
-                "━ Status ━",
-                *[f"  {escape(se.name)} [dim]({se.duration}t)[/dim]"
-                  for se in char.status_effects],
+                "[bold #9c3d32]Encounter[/]",
+                f"  {escape(world.active_encounter)}",
                 "",
             ])
 
         if world.current_quest:
             mark = "✓" if world.current_quest.completed else "○"
             lines.extend([
-                "━ Quest ━",
-                f"  {mark} {escape(world.current_quest.title)}",
-                f"  {escape(world.current_quest.objective)}",
+                "[bold #6e5a3a]Quest[/]",
+                f"  {mark} [bold]{escape(world.current_quest.title)}[/bold]",
+                f"  [dim]{escape(world.current_quest.objective)}[/dim]",
+                "",
+            ])
+
+        if char.inventory:
+            lines.append("[bold #6e5a3a]Inventory[/]")
+            for item in char.inventory:
+                label = escape(item.name)
+                if item.quantity > 1:
+                    label += f" x{item.quantity}"
+                if item.equipped:
+                    label += " [dim](eq)[/dim]"
+                lines.append(f"  · {label}")
+            lines.append("")
+
+        if char.equipment:
+            lines.extend([
+                "[bold #6e5a3a]Equipment[/]",
+                *[f"  [dim]{escape(e.slot)}:[/dim] {escape(e.name)}" for e in char.equipment],
+                "",
+            ])
+
+        if char.skills:
+            lines.extend([
+                "[bold #6e5a3a]Skills[/]",
+                *[f"  · {escape(s.name)} [dim]Lv.{s.level}[/dim]" for s in char.skills],
+                "",
+            ])
+
+        if char.status_effects:
+            lines.extend([
+                "[bold #6e5a3a]Status[/]",
+                *[f"  · {escape(se.name)} [dim]({se.duration}t)[/dim]"
+                  for se in char.status_effects],
                 "",
             ])
 
         lines.extend([
-            "━ Location ━",
+            "[bold #6e5a3a]Location[/]",
             f"  {escape(world.current_location)}",
+            "",
         ])
+
+        if world.key_facts:
+            lines.append(f"[bold #6e5a3a]Journal[/] [dim]({len(world.key_facts)})[/dim]")
+            shown = world.key_facts[-3:]
+            for fact in shown:
+                snippet = fact if len(fact) <= 72 else fact[:69].rsplit(" ", 1)[0] + "..."
+                lines.append(f"  [dim]– {escape(snippet)}[/dim]")
+            if len(world.key_facts) > 3:
+                lines.append("  [dim italic]/facts to view all[/dim italic]")
+            lines.append("")
+
+        lines.append(
+            f"[dim]Turn {world.turn_count} · {cfg.difficulty.value} · {cfg.playstyle.value.replace('_', ' ')}[/dim]"
+        )
 
         return "\n".join(lines)

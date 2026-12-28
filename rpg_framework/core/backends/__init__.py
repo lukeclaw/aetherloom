@@ -34,6 +34,7 @@ LLM_MODEL_PRESETS = {
         "minimax/minimax-m2.7:free",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
         "google/gemma-4-31b-it:free",
+        "meta/muse-ember-1.1",
         "qwen/qwen3.7-flash",
         "z-ai/glm-5.3-flash",  # default; rejects reasoning effort "none"
         "deepseek/deepseek-v4-flash",

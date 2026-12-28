@@ -1,3 +1,5 @@
+import aiohttp
+from rich.markup import escape
 from textual.screen import Screen
 from textual.widgets import Static, Input, Select, Button, Label
 from textual.containers import Vertical, Horizontal
@@ -81,6 +83,7 @@ class SettingsScreen(Screen):
             yield Input(placeholder="http://host:port/v1", id="base-url")
             yield Label("API Key")
             yield Input(placeholder="blank = use env var or keychain", id="api-key", password=True)
+            yield Static("", id="key-status")
             yield Label("Model")
             yield Input(placeholder="model-name", id="model")
             yield Select(
@@ -117,15 +120,26 @@ class SettingsScreen(Screen):
             yield Label("Output Directory")
             yield Input(placeholder="~/.aetherloom/images", id="lens-output-dir")
 
+            yield Static("", id="test-status")
             with Horizontal(id="settings-buttons"):
+                yield Button("Test", id="test")
                 yield Button("Save", variant="primary", id="save")
                 yield Button("Cancel", id="cancel")
+
+    def _update_key_status(self):
+        s = self.app.settings
+        source = s.key_source()
+        color = "#9c3d32" if source == "missing" else "#5a7a4f"
+        self.query_one("#key-status", Static).update(
+            f"[dim]Key source:[/dim] [{color}]{escape(source)}[/{color}]"
+        )
 
     def on_mount(self):
         s = self.app.settings
         self.query_one("#provider", Select).value = s.llm_provider
         self.query_one("#base-url", Input).value = s.llm_base_url
         self.query_one("#api-key", Input).value = s.llm_api_key
+        self._update_key_status()
         self.query_one("#model", Input).value = s.llm_model
         model_presets = LLM_MODEL_PRESETS.get(s.llm_provider, [])
         model_preset_select = self.query_one("#model-preset", Select)
@@ -176,7 +190,30 @@ class SettingsScreen(Screen):
         model_preset_select.value = Select.NULL
         self._previous_provider = new_provider
 
-    def on_button_pressed(self, event: Button.Pressed):
+    async def _test_connection(self):
+        status = self.query_one("#test-status", Static)
+        base_url = self.query_one("#base-url", Input).value.rstrip("/")
+        typed_key = self.query_one("#api-key", Input).value.strip()
+        api_key = typed_key or self.app.settings.resolved_api_key()
+        if not base_url:
+            status.update("[#9c3d32]Enter a Base URL first.[/#9c3d32]")
+            return
+        status.update("[dim]Testing endpoint...[/dim]")
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as session:
+                async with session.get(f"{base_url}/models", headers=headers) as resp:
+                    if resp.status < 400:
+                        status.update(f"[#5a7a4f]✓ Connected ({resp.status})[/#5a7a4f]")
+                    else:
+                        status.update(f"[#9c3d32]✗ HTTP {resp.status}[/#9c3d32]")
+        except Exception as e:
+            status.update(f"[#9c3d32]✗ {escape(str(e)[:80])}[/#9c3d32]")
+
+    async def on_button_pressed(self, event: Button.Pressed):
+        if event.button.id == "test":
+            await self._test_connection()
+            return
         if event.button.id == "save":
             s = self.app.settings
             provider_select = self.query_one("#provider", Select)

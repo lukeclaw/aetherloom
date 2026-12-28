@@ -100,6 +100,18 @@ class Settings(BaseModel):
             return _keychain_password(service)
         return ""
 
+    def key_source(self) -> str:
+        """Describe where the active API key comes from without exposing it."""
+        if self.llm_api_key:
+            return "inline (config.json)"
+        env_name = PROVIDER_KEY_ENV.get(self.llm_provider)
+        if env_name and os.environ.get(env_name):
+            return f"env ({env_name})"
+        service = PROVIDER_KEYCHAIN_SERVICE.get(self.llm_provider)
+        if service and _keychain_password(service):
+            return f"keychain ({service})"
+        return "missing"
+
     def save(self):
         path = self.config_path
         path.parent.mkdir(parents=True, exist_ok=True)

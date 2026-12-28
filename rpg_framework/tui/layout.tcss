@@ -3,7 +3,9 @@ $bg-secondary: #e8e0d0;
 $bg-tertiary: #d4cbb8;
 $text-primary: #3a352a;
 $text-secondary: #6b6355;
+$text-muted: #8a8270;
 $border-color: #b8ad9e;
+$accent: #6e5a3a;
 
 Screen {
     layout: vertical;
@@ -15,15 +17,17 @@ Screen {
     height: auto;
     content-align: center middle;
     background: $bg-secondary;
-    padding: 1;
-    border: solid $border-color;
+    padding: 0 1;
+    border-bottom: solid $border-color;
+    text-style: bold;
+    color: $accent;
 }
 
 #status {
     height: 1;
     background: $bg-primary;
     color: $text-secondary;
-    padding: 0 1;
+    padding: 0 2;
 }
 
 #content {
@@ -36,13 +40,16 @@ Screen {
     background: $bg-primary;
     color: $text-primary;
     border-right: solid $border-color;
+    padding: 0 2;
 }
 
 #stats {
     width: 30%;
+    min-width: 28;
     background: $bg-secondary;
     color: $text-primary;
-    border: solid $border-color;
+    border-left: none;
+    padding: 1 2;
     overflow-y: auto;
 }
 
@@ -64,5 +71,12 @@ Screen {
     color: $text-primary;
     border-top: solid $border-color;
     border-bottom: solid $border-color;
-    padding: 1;
+    padding: 1 2;
+}
+
+#keyhints {
+    height: 1;
+    background: $bg-primary;
+    color: $text-muted;
+    padding: 0 2;
 }

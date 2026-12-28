@@ -67,6 +67,8 @@ class Turn(BaseModel):
     user_input: str = ""
     narrative: str = ""
     thinking: str = ""
+    location: str = ""
+    summary: str = ""
 
 
 class Quest(BaseModel):
@@ -122,8 +124,8 @@ class StateDelta(BaseModel):
     location_description: Optional[str] = None
     active_encounter: Optional[str] = None
 
-    # Inventory (incremental by item)
-    inventory_added: Optional[InventoryItem] = None
+    # Inventory (single item or list of items added in one turn)
+    inventory_added: Optional[InventoryItem | list[InventoryItem]] = None
     inventory_removed: Optional[str] = None
 
     # Status effects (incremental)
@@ -138,8 +140,8 @@ class StateDelta(BaseModel):
     # Quest
     current_quest: Optional[Quest] = None
 
-    # Key facts (incremental)
-    key_facts_added: Optional[str] = None
+    # Key facts (single fact or list of facts added in one turn)
+    key_facts_added: Optional[str | list[str]] = None
     key_facts_removed: Optional[str] = None
 
     # Framework config

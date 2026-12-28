@@ -44,8 +44,8 @@ class TitleScreen(Screen):
     }
 
     #save-list {
-        width: 40;
-        height: 16;
+        width: 56;
+        height: 18;
         border: solid #b8ad9e;
         background: #e8e0d0;
     }
@@ -79,12 +79,33 @@ class TitleScreen(Screen):
     }
 
     #hint {
-        width: 40;
+        width: 56;
         margin-top: 1;
         color: #6b6355;
         text-align: center;
     }
     """
+
+    BINDINGS = [("escape", "dismiss_if_in_game", "Back")]
+
+    def action_dismiss_if_in_game(self) -> None:
+        if len(self.app.screen_stack) > 2:
+            self.app.pop_screen()
+
+    def _preview_line(self, slot: str, mtime: datetime) -> str:
+        time_str = mtime.strftime("%b %d %H:%M")
+        path = self.app.state_manager.SAVE_DIR / f"{slot}.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            char = data.get("character", {})
+            world = data.get("world", {})
+            name = escape(str(char.get("name", "Wanderer")))
+            lvl = char.get("level", 1)
+            loc = escape(str(world.get("current_location", "the unknown")))
+            turns = world.get("turn_count", 0)
+            return f"  {escape(slot)} [dim]({time_str})[/dim]\n    [dim]{name} Lv.{lvl} · {loc} · T{turns}[/dim]"
+        except Exception:
+            return f"  {escape(slot)} [dim]({time_str})[/dim]"
 
     def compose(self):
         with Vertical(id="title-box"):
@@ -110,8 +131,8 @@ class TitleScreen(Screen):
             list_view.append(header)
 
             self._items.append(("autosave", None))
-            time_str = autosave_info[1].strftime("%b %d  %H:%M")
-            list_view.append(ListItem(Static(f"  \u25b6 autosave  ({time_str})"), classes="autosave-item"))
+            preview = self._preview_line("autosave", autosave_info[1])
+            list_view.append(ListItem(Static(f"  \u25b6{preview.lstrip()}"), classes="autosave-item"))
 
         if manual_saves:
             self._items.append(("header", None))
@@ -120,8 +141,7 @@ class TitleScreen(Screen):
 
             for slot, mtime in manual_saves:
                 self._items.append(("save", slot))
-                time_str = mtime.strftime("%b %d  %H:%M")
-                list_view.append(ListItem(Static(f"  {slot}  ({time_str})")))
+                list_view.append(ListItem(Static(self._preview_line(slot, mtime))))
 
         self._items.append(("header", None))
         list_view.append(ListItem(Static("── Settings ──"), classes=HEADER_CLASS))

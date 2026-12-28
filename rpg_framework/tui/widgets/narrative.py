@@ -1,8 +1,25 @@
+import re
+
 from rich.markup import escape
 from textual.containers import VerticalScroll
 from textual.widgets import Collapsible, Static
 
 from rpg_framework.core.schema import GameState
+
+# Applied AFTER rich.markup.escape() so literal brackets or markup tags
+# from the model or player can never break Rich rendering.
+_BOLD_ITALIC_RE = re.compile(r"\*\*\*([^*\n]+?)\*\*\*")
+_BOLD_RE = re.compile(r"\*\*([^*\n]+?)\*\*")
+_ITALIC_RE = re.compile(r"(?<!\*)\*([^*\n]+?)\*(?!\*)")
+
+
+def render_inline_markdown(text: str) -> str:
+    """Escape Rich markup and render light inline *italic* / **bold** emphasis."""
+    safe = escape(text)
+    safe = _BOLD_ITALIC_RE.sub(r"[bold italic]\1[/bold italic]", safe)
+    safe = _BOLD_RE.sub(r"[bold]\1[/bold]", safe)
+    safe = _ITALIC_RE.sub(r"[italic]\1[/italic]", safe)
+    return safe
 
 
 class NarrativePane(VerticalScroll):
@@ -22,17 +39,39 @@ class NarrativePane(VerticalScroll):
 
     DEFAULT_CSS = """
     NarrativePane {
-        padding: 0 1;
+        padding: 0 2;
     }
 
     NarrativePane > Static {
         height: auto;
         width: 100%;
+        max-width: 82;
+    }
+
+    NarrativePane > .player-input {
+        margin-top: 1;
+        color: #2f2a20;
+    }
+
+    NarrativePane > .location-header {
+        margin-top: 1;
+        color: #6e5a3a;
+        text-style: bold;
+    }
+
+    NarrativePane > .delta-summary {
+        color: #6b6355;
+        margin-top: 1;
+    }
+
+    NarrativePane > .turn-sep {
+        color: #c8beae;
     }
 
     NarrativePane > Collapsible {
         height: auto;
         width: 100%;
+        max-width: 82;
         border: none;
         padding: 0;
         background: transparent;
@@ -71,16 +110,17 @@ class NarrativePane(VerticalScroll):
     def add_narrative(self, text: str):
         """Add a streamed chunk, growing the block already on screen."""
         self._narrative_buffer += text
+        rendered = render_inline_markdown(self._narrative_buffer)
         if self._live_narrative is None:
-            self._live_narrative = self._append(Static(escape(self._narrative_buffer)))
+            self._live_narrative = self._append(Static(rendered))
         else:
-            self._live_narrative.update(escape(self._narrative_buffer))
+            self._live_narrative.update(rendered)
             self.scroll_end(animate=False)
 
     def flush_narrative(self):
         """Close the current block. The text is already on screen."""
         if self._live_narrative is not None:
-            self._live_narrative.update(escape(self._narrative_buffer))
+            self._live_narrative.update(render_inline_markdown(self._narrative_buffer))
             self._last_narrative = self._live_narrative
         self._narrative_buffer = ""
         self._live_narrative = None
@@ -125,13 +165,17 @@ class NarrativePane(VerticalScroll):
     # --- everything else ---------------------------------------------------
 
     def add_player_input(self, text: str):
-        self._append(Static(f"[bold]> {escape(text)}[/bold]"))
+        self._append(Static(f"[bold]> {escape(text)}[/bold]", classes="player-input"))
+
+    def add_delta_summary(self, summary: str):
+        if summary:
+            self._append(Static(f"[dim italic]{escape(summary)}[/dim italic]", classes="delta-summary"))
 
     def add_turn_separator(self):
-        self._append(Static("[dim]│[/dim]"))
+        self._append(Static("─" * 24, classes="turn-sep"))
 
     def add_location_header(self, location: str):
-        header = Static(f"[bold cyan]── {escape(location)} ──[/bold cyan]")
+        header = Static(f"── {escape(location)} ──", classes="location-header")
         if self._last_narrative is not None and self._last_narrative.parent is self:
             self.mount(header, before=self._last_narrative)
         else:
@@ -153,8 +197,8 @@ class NarrativePane(VerticalScroll):
 
     def show_init_message(self):
         if not self._init_message_shown:
-            self._append(Static("Welcome to AETHERLOOM"))
-            self._append(Static("[dim]Type anything to begin your adventure...[/dim]"))
+            self._append(Static("[bold]Welcome to AETHERLOOM[/bold]"))
+            self._append(Static("[dim italic]Type anything to begin your adventure — or press / for commands.[/dim italic]"))
             self._init_message_shown = True
 
     def replay_history(self, state: GameState):
@@ -162,14 +206,20 @@ class NarrativePane(VerticalScroll):
         turns = state.world.turns or []
         if not turns:
             for entry in state.world.narrative_history:
-                self._append(Static(escape(entry)))
+                self._append(Static(render_inline_markdown(entry)))
+                self.add_turn_separator()
             return
         for turn in turns:
             if turn.user_input:
                 self.add_player_input(turn.user_input)
+            if turn.location:
+                self._append(Static(f"── {escape(turn.location)} ──", classes="location-header"))
             if turn.thinking:
                 body = Static(escape(turn.thinking), classes="thinking-body")
                 self._append(Collapsible(
                     body, title=self._thinking_title(turn.thinking), collapsed=True))
             if turn.narrative:
-                self._append(Static(escape(turn.narrative)))
+                self._append(Static(render_inline_markdown(turn.narrative)))
+            if turn.summary:
+                self.add_delta_summary(turn.summary)
+            self.add_turn_separator()
