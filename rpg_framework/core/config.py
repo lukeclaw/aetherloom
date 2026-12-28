@@ -103,11 +103,11 @@ class Settings(BaseModel):
     def save(self):
         path = self.config_path
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.model_dump_json(indent=2))
+        path.write_text(self.model_dump_json(indent=2), encoding="utf-8")
 
     @classmethod
     def load(cls, config_dir: str = "~/.aetherloom") -> "Settings":
         path = Path(config_dir).expanduser() / "config.json"
         if path.exists():
-            return cls.model_validate_json(path.read_text())
+            return cls.model_validate_json(path.read_text(encoding="utf-8"))
         return cls(config_dir=config_dir)

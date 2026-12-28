@@ -59,6 +59,7 @@ class NarrativePane(VerticalScroll):
         self._live_narrative: Static | None = None
         self._live_thinking_body: Static | None = None
         self._live_thinking_block: Collapsible | None = None
+        self._last_narrative: Static | None = None
 
     def _append(self, widget):
         self.mount(widget)
@@ -80,6 +81,7 @@ class NarrativePane(VerticalScroll):
         """Close the current block. The text is already on screen."""
         if self._live_narrative is not None:
             self._live_narrative.update(escape(self._narrative_buffer))
+            self._last_narrative = self._live_narrative
         self._narrative_buffer = ""
         self._live_narrative = None
 
@@ -129,7 +131,11 @@ class NarrativePane(VerticalScroll):
         self._append(Static("[dim]│[/dim]"))
 
     def add_location_header(self, location: str):
-        self._append(Static(f"[bold cyan]── {escape(location)} ──[/bold cyan]"))
+        header = Static(f"[bold cyan]── {escape(location)} ──[/bold cyan]")
+        if self._last_narrative is not None and self._last_narrative.parent is self:
+            self.mount(header, before=self._last_narrative)
+        else:
+            self._append(header)
 
     def add_system_event(self, text: str):
         """Add a system event. `text` is markup; callers escape their own."""
@@ -143,6 +149,7 @@ class NarrativePane(VerticalScroll):
         self._live_narrative = None
         self._live_thinking_body = None
         self._live_thinking_block = None
+        self._last_narrative = None
 
     def show_init_message(self):
         if not self._init_message_shown:

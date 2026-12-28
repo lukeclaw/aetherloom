@@ -9,21 +9,30 @@ _PROMPTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "system_promp
 
 def _load(name: str) -> str:
     path = _PROMPTS_DIR / f"{name}.txt"
-    return path.read_text()
+    return path.read_text(encoding="utf-8")
 
 
 def _load_hints() -> list[str]:
     path = Path(__file__).resolve().parent.parent / "assets" / "first_turn_hints.txt"
     if not path.exists():
         return []
-    return [line.strip() for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")]
+    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
 
 
 FIRST_TURN_HINTS = _load_hints() or ["a landscape unlike any you have seen before"]
 
 
+def _trim_excerpt(text: str, limit: int = 1000) -> str:
+    """Trim long text at a word boundary instead of mid-word."""
+    cleaned = text.strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    cut = cleaned[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return (cut or cleaned[:limit]) + "..."
+
+
 class PromptCompiler:
-    """Compiles prompts by injecting state into Gemma's context window."""
+    """Compiles prompts by injecting current game state into the LLM prompt."""
 
     def __init__(self):
         self._templates: dict[str, str] = {}
@@ -119,20 +128,19 @@ class PromptCompiler:
             if not history:
                 return ""
             entries = history[-3:]
-            lines = ["===== STORY SO FAR (most recent first) ====="]
-            for entry in reversed(entries):
-                text = entry.strip()[:400]
-                lines.append(text)
+            lines = ["===== STORY SO FAR (oldest to newest) ====="]
+            for entry in entries:
+                lines.append(_trim_excerpt(entry, 1000))
                 lines.append("---")
             lines.append("=========================")
             return "\n".join(lines)
         recent = turns[-3:]
-        lines = ["===== STORY SO FAR (most recent first) ====="]
-        for turn in reversed(recent):
+        lines = ["===== STORY SO FAR (oldest to newest) ====="]
+        for turn in recent:
             if turn.user_input:
-                lines.append(f"Player: {turn.user_input.strip()[:200]}")
+                lines.append(f"Player: {_trim_excerpt(turn.user_input, 200)}")
             if turn.narrative:
-                lines.append(f"  {turn.narrative.strip()[:400]}")
+                lines.append(f"  {_trim_excerpt(turn.narrative, 1000)}")
             lines.append("---")
         lines.append("=========================")
         return "\n".join(lines)

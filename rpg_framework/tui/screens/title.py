@@ -89,7 +89,7 @@ class TitleScreen(Screen):
     def compose(self):
         with Vertical(id="title-box"):
             yield Static("AETHERLOOM", id="title")
-            yield Static("A Text Adventure Powered by Local AI", id="subtitle")
+            yield Static("A Text Adventure Powered by AI", id="subtitle")
         yield ListView(id="save-list")
         yield Static("\u2191/\u2193 navigate  \u00b7 Enter select", id="hint")
 
